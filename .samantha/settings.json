@@ -1,0 +1,9 @@
+{
+  "defaultTools": [
+    "+grep",
+    "+find",
+    "+ls",
+    "+patch"
+  ],
+  "lastChangelogVersion": "1.5.2"
+}

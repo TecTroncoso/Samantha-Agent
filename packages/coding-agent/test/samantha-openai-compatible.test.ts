@@ -1,0 +1,126 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { discoverModels } from "../../../.samantha/extensions/openai-compatible/discover.ts";
+import openaiCompatibleExtension from "../../../.samantha/extensions/openai-compatible/index.ts";
+import {
+	enableModelInSettings,
+	readModelsFile,
+	saveProvider,
+} from "../../../.samantha/extensions/openai-compatible/models-file.ts";
+import { createHarness } from "./suite/harness.ts";
+
+const agentDir = mkdtempSync(join(tmpdir(), "samantha-openai-agent-"));
+
+/** A fetch that answers with a model list. */
+function fakeFetch(models: Array<{ id: string }>) {
+	return vi.fn(async () => new Response(JSON.stringify({ data: models }), { status: 200 }));
+}
+
+describe("models.json", () => {
+	beforeAll(() => {
+		process.env.SAMANTHA_CODING_AGENT_DIR = agentDir;
+	});
+
+	afterAll(() => {
+		delete process.env.SAMANTHA_CODING_AGENT_DIR;
+		rmSync(agentDir, { recursive: true, force: true });
+	});
+
+	it("saves a provider and preserves the existing ones", () => {
+		saveProvider("existing", { baseUrl: "https://old.example/v1" });
+		saveProvider("new-one", { baseUrl: "https://new.example/v1", apiKey: "key", models: [{ id: "model-1" }] });
+
+		const file = readModelsFile();
+		expect(file.providers.existing?.baseUrl).toBe("https://old.example/v1");
+		expect(file.providers["new-one"]?.baseUrl).toBe("https://new.example/v1");
+		expect(file.providers["new-one"]?.models?.[0]?.id).toBe("model-1");
+	});
+
+	it("appends a model to enabledModels in settings.json", () => {
+		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ enabledModels: ["nvidia/model-a"] }), "utf-8");
+
+		enableModelInSettings("new-one/model-1");
+
+		const settings = JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf-8"));
+		expect(settings.enabledModels).toEqual(["nvidia/model-a", "new-one/model-1"]);
+	});
+});
+
+describe("model discovery", () => {
+	it("reads the model list of the endpoint", async () => {
+		vi.stubGlobal("fetch", fakeFetch([{ id: "model-1" }, { id: "model-2" }]));
+
+		const result = await discoverModels("https://api.example.com/v1", "key");
+
+		expect(result.error).toBeUndefined();
+		expect(result.models.map((model) => model.id)).toEqual(["model-1", "model-2"]);
+		vi.unstubAllGlobals();
+	});
+
+	it("reports an endpoint that does not answer", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response("no", { status: 401 })),
+		);
+
+		const result = await discoverModels("https://api.example.com/v1", "key");
+
+		expect(result.models).toEqual([]);
+		expect(result.error).toContain("401");
+		vi.unstubAllGlobals();
+	});
+});
+
+describe("the /login entry", () => {
+	it("appears in the API key login providers", async () => {
+		const harness = await createHarness({ extensionFactories: [openaiCompatibleExtension] });
+		try {
+			const provider = harness.session.modelRuntime
+				.getProviders()
+				.find((candidate) => candidate.id === "openai-compatible");
+
+			expect(provider).toBeDefined();
+			expect(provider?.auth.apiKey?.login).toBeDefined();
+		} finally {
+			harness.cleanup();
+		}
+	});
+
+	it("runs the login flow and writes the provider", async () => {
+		vi.stubGlobal("fetch", fakeFetch([{ id: "model-1" }, { id: "model-2" }]));
+
+		const harness = await createHarness({ extensionFactories: [openaiCompatibleExtension] });
+		try {
+			const provider = harness.session.modelRuntime
+				.getProviders()
+				.find((candidate) => candidate.id === "openai-compatible");
+			expect(provider).toBeDefined();
+
+			const answers: Record<string, string> = {
+				"Provider alias (e.g. my-openai):": "my-openai",
+				"Endpoint (e.g. https://api.example.com/v1):": "https://api.example.com/v1",
+				"API key:": "secret-key",
+			};
+			const credential = await provider!.auth.apiKey!.login!({
+				signal: new AbortController().signal,
+				prompt: async (prompt) => {
+					if (prompt.type === "text" || prompt.type === "secret") return answers[prompt.message] ?? "";
+					if (prompt.type === "select") return "model-1";
+					return "";
+				},
+				notify: () => {},
+			});
+
+			expect(credential.key).toBe("secret-key");
+			const file = readModelsFile();
+			expect(file.providers["my-openai"]?.baseUrl).toBe("https://api.example.com/v1");
+			expect(file.providers["my-openai"]?.apiKey).toBe("secret-key");
+			expect(file.providers["my-openai"]?.models?.[0]?.id).toBe("model-1");
+		} finally {
+			harness.cleanup();
+			vi.unstubAllGlobals();
+		}
+	});
+});

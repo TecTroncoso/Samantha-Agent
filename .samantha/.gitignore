@@ -1,0 +1,12 @@
+# Runtime state of the portable Samantha config. Everything else in this
+# directory (settings, extensions, agents, prompts) is part of the project.
+auth.json
+checkpoints/
+models-store.json
+memory/
+sessions/
+tasks/
+tool-output/
+trust.json
+worktrees/
+*.log
