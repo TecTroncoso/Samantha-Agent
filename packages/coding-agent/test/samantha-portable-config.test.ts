@@ -306,14 +306,21 @@ describe.skipIf(!hasPortableConfig)("Samantha portable config", () => {
 			"cognitive-doc-design",
 			"comment-writer",
 			"debug",
+			"hyperframes",
+			"hyperframes-cli",
+			"hyperframes-registry",
 			"issue-creation",
+			"media-use",
+			"reverse-any-video",
+			"security-audit",
 			"security-review",
 			"skillify",
+			"style-sampling",
 			"update-config",
 			"work-unit-commits",
 		]);
 		// The skills that live in the user's global directory must not leak in.
-		expect(skills.map((skill) => skill.name)).not.toContain("hyperframes");
+		expect(skills.map((skill) => skill.name)).not.toContain("figma");
 	});
 
 	it("loads one portable extension copy when the project contains another", async () => {

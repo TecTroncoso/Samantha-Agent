@@ -21,7 +21,9 @@ git.
   agents/                explore, plan, general-purpose, verification
   prompts/               /init, /simplify, /remember, /verify, /review, /plan
   skills/                skillify, security-review, update-config, debug, comment-writer,
-                         work-unit-commits, cognitive-doc-design, issue-creation, branch-pr
+                         work-unit-commits, cognitive-doc-design, issue-creation, branch-pr,
+                         hyperframes, hyperframes-cli, hyperframes-registry, media-use,
+                         reverse-any-video, style-sampling, security-audit
   assets/                orchestrator-delegation.md, orchestrator-writer.md,
                          orchestrator-verification.md
 ```
