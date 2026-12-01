@@ -163,7 +163,7 @@ describe("AssistantMessageComponent", () => {
 			]),
 			true,
 		);
-		expect(component.render(80).map((line) => stripAnsi(line).trim())).toEqual(["", "Thinking...", "", "answer"]);
+		expect(component.render(80).map((line) => stripAnsi(line).trim())).toEqual(["", "+ Thinking...", "", "answer"]);
 	});
 
 	test("collapses individual thinking runs when clicked", () => {

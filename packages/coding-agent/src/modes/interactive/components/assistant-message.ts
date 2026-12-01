@@ -16,6 +16,25 @@ const OSC133_ZONE_START = "\x1b]133;A\x07";
 const OSC133_ZONE_END = "\x1b]133;B\x07";
 const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
 
+/** A reasoning block title split off the front, like OpenCode: `**title**` then the body. */
+export interface ReasoningSummary {
+	title: string | null;
+	body: string;
+}
+
+/** Split a reasoning block into its `**title**` header and body, like OpenCode's `reasoningSummary`. */
+export function reasoningSummary(text: string): ReasoningSummary {
+	const content = text.trim();
+	const match = /^\*\*([^*\n]+)\*\*(?:\r?\n\r?\n|$)/.exec(content);
+	if (!match) return { title: null, body: content };
+	return { title: match[1].trim(), body: content.slice(match[0].length).trimEnd() };
+}
+
+/** Reasoning text with provider placeholders removed, like OpenCode. */
+export function reasoningContent(text: string): string {
+	return text.replace("[REDACTED]", "").trim();
+}
+
 /**
  * A Markdown block of the last update. The next update reuses it at the same position for the same kind of content, so
  * a streamed answer keeps the blocks it already rendered, also once the stream ends.
@@ -186,37 +205,55 @@ export class AssistantMessageComponent extends Container {
 
 				const runIndex = thinkingRunIndex++;
 				const hidden = this.thinkingVisibilityOverrides.get(runIndex) ?? this.hideThinkingBlock;
+				const hiddenLabel = this.hiddenThinkingLabel.trim();
 				// A hidden run with an empty label renders nothing, including no spacing.
-				if (hidden && !this.hiddenThinkingLabel.trim()) {
+				if (hidden && !hiddenLabel) {
 					continue;
 				}
-				const thinking = thinkingBlocks.join("\n\n");
-				const thinkingComponent = hidden
-					? new Text(theme.italic(theme.fg("thinkingText", this.hiddenThinkingLabel)), this.outputPad, 0)
-					: markdownBlock(
-							"thinking",
-							thinking,
-							() =>
-								new Markdown(
-									thinking,
-									this.outputPad,
-									0,
-									this.markdownTheme,
-									{
-										color: (text: string) => theme.fg("thinkingText", text),
-										italic: true,
-									},
-									{
-										transform: createMarkdownTransform(
-											"assistant-thinking",
-											() => this.isStreaming,
-											this.markdownTransformers,
-											this.messageId,
-											this.timestamp,
-										),
-									},
-								),
+				const thinking = reasoningContent(thinkingBlocks.join("\n\n"));
+				const summary = reasoningSummary(thinking);
+				// OpenCode-style marker: `+` collapsed, `-` expanded. `/thinking` is untouched.
+				const marker = hidden ? "+" : "-";
+				const title = summary.title ? ` ${summary.title}` : "";
+				const headerText = `${marker} ${hidden ? hiddenLabel : this.isStreaming ? "Thinking" : "Thought"}${title}`;
+				const header = new Text(theme.fg("thinkingText", headerText), this.outputPad, 0);
+				let thinkingComponent: Component;
+				if (hidden) {
+					thinkingComponent = header;
+				} else {
+					const block = new Container();
+					block.addChild(header);
+					if (summary.body) {
+						block.addChild(new Spacer(1));
+						block.addChild(
+							markdownBlock(
+								"thinking",
+								summary.body,
+								() =>
+									new Markdown(
+										summary.body,
+										this.outputPad,
+										0,
+										this.markdownTheme,
+										{
+											color: (text: string) => theme.fg("thinkingText", text),
+											italic: true,
+										},
+										{
+											transform: createMarkdownTransform(
+												"assistant-thinking",
+												() => this.isStreaming,
+												this.markdownTransformers,
+												this.messageId,
+												this.timestamp,
+											),
+										},
+									),
+							),
 						);
+					}
+					thinkingComponent = block;
+				}
 				addVisibleChild(
 					new MouseRegion(thinkingComponent, (event) => {
 						if (event.type !== "click" || event.button !== "left") return undefined;
