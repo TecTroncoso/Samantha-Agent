@@ -543,6 +543,25 @@ is written to `models.json` in the agent directory, so it survives restarts and 
 `/model`, and the model is added to `enabledModels` in `settings.json`. Run the flow again with a
 different alias to add another provider.
 
+Discovery reads only what OpenAI-compatible servers actually return. OpenAI itself guarantees only
+`id`, but when a server reports extra metadata it is carried through: `reasoning`, `contextWindow`
+(`context_window`, `context_length`, `max_model_len`, `max_context_tokens`, …), `maxTokens`
+(`max_output_tokens`, `max_completion_tokens`, …), `input` modalities (`text`, `image`),
+`thinkingLevelMap`, and `compat` (`supportsReasoningEffort`, `thinkingFormat`, `maxTokensField`,
+`requiresReasoningContentOnAssistantMessages`, `supportsThinkingTokenBudget`,
+`thinkingTokenBudgetField`, …). Unknown values are left absent; nothing is invented.
+
+- **`reasoning` is no longer hardcoded `false`.** Discovered `reasoning` wins; if the server does
+  not say, the model is registered as reasoning-capable so `/thinking`, `/profiles`, and subagents
+  can request `off|minimal|low|medium|high|xhigh|max`. Pi clamps levels the model does not support
+  (`thinkingLevelMap` `null` = unsupported; `xhigh`/`max` need an explicit map). Reasoning output is
+  still separate: Pi renders `reasoning`/`reasoning_content`/`reasoning_text`/`reasoning_details`
+  if the endpoint returns it.
+- **`contextWindow`** is read when reported; otherwise `128000`. **`maxTokens`** `8192`. These can
+  be corrected in `models.json`; Pi uses them for compaction/context accounting.
+- `compat.supportsReasoningEffort` can disable `reasoning_effort` for endpoints that reject it, or
+  `thinkingFormat`/`maxTokensField`/… can match the server. No change to other providers.
+
 If the endpoint cannot be reached, the flow asks for the model id by hand. The API key is stored
 locally in `models.json`, next to the rest of the configuration.
 

@@ -59,6 +59,55 @@ describe("model discovery", () => {
 		vi.unstubAllGlobals();
 	});
 
+	it("reads thinking and context-window metadata when the endpoint reports it", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(
+				async () =>
+					new Response(
+						JSON.stringify({
+							data: [
+								{
+									id: "reasoning-model",
+									name: "Reasoning model",
+									reasoning: true,
+									context_window: 200_000,
+									max_output_tokens: 16_000,
+									supports_reasoning_effort: true,
+									thinkingLevelMap: { high: "high", xhigh: null, max: "max" },
+									input_modalities: ["text", "image"],
+									compat: {
+										supportsReasoningEffort: true,
+										thinkingFormat: "openai",
+										maxTokensField: "max_tokens",
+									},
+								},
+								{ id: "plain-model", reasoning: false, max_model_len: 8192 },
+							],
+						}),
+						{ status: 200 },
+					),
+			),
+		);
+
+		const result = await discoverModels("https://api.example.com/v1", "key");
+
+		expect(result.error).toBeUndefined();
+		const reasoning = result.models.find((model) => model.id === "reasoning-model");
+		expect(reasoning).toMatchObject({
+			reasoning: true,
+			contextWindow: 200_000,
+			maxTokens: 16_000,
+			input: ["text", "image"],
+			thinkingLevelMap: { high: "high", xhigh: null, max: "max" },
+			compat: { supportsReasoningEffort: true, thinkingFormat: "openai", maxTokensField: "max_tokens" },
+		});
+		const plain = result.models.find((model) => model.id === "plain-model");
+		expect(plain).toMatchObject({ reasoning: false, contextWindow: 8192 });
+		expect(plain?.maxTokens).toBeUndefined();
+		vi.unstubAllGlobals();
+	});
+
 	it("reports an endpoint that does not answer", async () => {
 		vi.stubGlobal(
 			"fetch",
@@ -118,6 +167,13 @@ describe("the /login entry", () => {
 			expect(file.providers["my-openai"]?.baseUrl).toBe("https://api.example.com/v1");
 			expect(file.providers["my-openai"]?.apiKey).toBe("secret-key");
 			expect(file.providers["my-openai"]?.models?.[0]?.id).toBe("model-1");
+			// `reasoning` is no longer hardcoded false; `contextWindow`/`maxTokens` are read or defaulted.
+			expect(file.providers["my-openai"]?.models?.[0]).toMatchObject({
+				reasoning: true,
+				contextWindow: 128_000,
+				maxTokens: 8192,
+				input: ["text"],
+			});
 		} finally {
 			harness.cleanup();
 			vi.unstubAllGlobals();

@@ -10,49 +10,57 @@ import { createProvider } from "@earendil-works/pi-ai";
 import type { ApiKeyCredential, ProviderAuthInteraction } from "@earendil-works/pi-ai/auth/types";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { discoverModels } from "./discover.ts";
+import { type DiscoveredModel, discoverModels } from "./discover.ts";
 import { enableModelInSettings, readModelsFile, saveProvider } from "./models-file.ts";
 
 /** The model a provider registers. */
 interface ModelSpec {
 	id: string;
 	baseUrl: string;
+	reasoning?: boolean;
+	contextWindow?: number;
+	maxTokens?: number;
+	input?: ("text" | "image")[];
+	compat?: DiscoveredModel["compat"];
+	thinkingLevelMap?: DiscoveredModel["thinkingLevelMap"];
+}
+
+/** Safe defaults when an OpenAI-compatible endpoint does not report a value. */
+const DEFAULT_CONTEXT_WINDOW = 128_000;
+const DEFAULT_MAX_TOKENS = 8192;
+
+/** One chat model in Pi's `models.json` shape. */
+function modelConfig(endpoint: string, model: ModelSpec) {
+	return {
+		id: model.id,
+		name: model.id,
+		baseUrl: endpoint,
+		// OpenAI Compatible does not imply non-reasoning. Keep discovered truth, default permissive.
+		reasoning: model.reasoning ?? true,
+		input: model.input ?? ["text"],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		contextWindow: model.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
+		maxTokens: model.maxTokens ?? DEFAULT_MAX_TOKENS,
+		...(model.thinkingLevelMap ? { thinkingLevelMap: model.thinkingLevelMap } : {}),
+		...(model.compat ? { compat: model.compat } : {}),
+	};
 }
 
 /** Persist one provider in models.json and register it live. */
 function addProvider(pi: ExtensionAPI, alias: string, endpoint: string, apiKey: string, model: ModelSpec): void {
+	const models = [modelConfig(endpoint, model)];
 	saveProvider(alias, {
 		baseUrl: endpoint,
 		api: "openai-completions",
 		apiKey,
-		models: [
-			{
-				id: model.id,
-				name: model.id,
-				reasoning: false,
-				input: ["text"],
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-				contextWindow: 128_000,
-				maxTokens: 8192,
-			},
-		],
+		models,
 	});
 	pi.registerProvider(alias, {
 		name: alias,
 		baseUrl: endpoint,
 		apiKey,
 		api: "openai-completions",
-		models: [
-			{
-				id: model.id,
-				name: model.id,
-				reasoning: false,
-				input: ["text"],
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-				contextWindow: 128_000,
-				maxTokens: 8192,
-			},
-		],
+		models,
 	});
 	enableModelInSettings(`${alias}/${model.id}`);
 }
@@ -86,7 +94,12 @@ async function loginFlow(pi: ExtensionAPI, interaction: ProviderAuthInteraction)
 	}
 	if (!modelId) throw new Error("A model id is required.");
 
-	addProvider(pi, alias, endpoint, apiKey, { id: modelId, baseUrl: endpoint });
+	const discovered = discovery.models.find((model) => model.id === modelId);
+	addProvider(pi, alias, endpoint, apiKey, {
+		...(discovered ?? {}),
+		id: modelId,
+		baseUrl: endpoint,
+	});
 	interaction.notify({
 		type: "info",
 		message: `Provider "${alias}" added with model "${modelId}". Run /model to switch to it.`,

@@ -6,8 +6,8 @@
  * already configured stay as they are.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 /** The models.json document. */
@@ -48,7 +48,9 @@ export function readModelsFile(): ModelsFile {
 
 /** Write models.json back to disk. */
 export function writeModelsFile(file: ModelsFile): void {
-	writeFileSync(modelsFilePath(), `${JSON.stringify(file, null, 2)}\n`, "utf-8");
+	const path = modelsFilePath();
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, `${JSON.stringify(file, null, 2)}\n`, "utf-8");
 }
 
 /** Add or replace one provider in models.json and write it back. */
