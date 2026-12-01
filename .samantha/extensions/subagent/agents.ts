@@ -181,10 +181,14 @@ export function discoverAgents(cwd: string, scope: AgentScope): AgentDiscoveryRe
 /**
  * The model a subagent runs on.
  *
- * An agent file may pin its own model. `inherit` asks for the model of the session that spawned
- * the subagent, which is also what an agent file without a `model` field gets.
+ * An assignment from the active model profile wins over the agent file, like Gentle Shell's
+ * profile routing wins over an agent definition. `inherit`, from either place, asks for the model
+ * of the session that spawned the subagent, which is also what an agent file without a `model`
+ * field gets.
  */
-export function resolveModel(agent: AgentConfig, parentModel?: string): string | undefined {
+export function resolveModel(agent: AgentConfig, parentModel?: string, profileModel?: string): string | undefined {
+	const assigned = profileModel?.trim();
+	if (assigned) return assigned.toLowerCase() !== "inherit" ? assigned : parentModel;
 	const own = agent.model?.trim();
 	if (own && own.toLowerCase() !== "inherit") return own;
 	return parentModel;
@@ -193,12 +197,16 @@ export function resolveModel(agent: AgentConfig, parentModel?: string): string |
 /**
  * The thinking level a subagent runs with.
  *
- * An agent file may pin its own level. Without one, the subagent runs with the level of the
- * parent session, also when it brought its own model: the level is a setting of the run, not a
- * property of the model.
+ * The profile assignment wins over the agent file, and an agent file wins over the parent session.
+ * Without either, the subagent runs with the level of the parent session, also when it brought its
+ * own model: the level is a setting of the run, not a property of the model.
  */
-export function resolveThinking(agent: AgentConfig, parentThinking?: ThinkingLevel): ThinkingLevel | undefined {
-	return agent.thinking ?? parentThinking;
+export function resolveThinking(
+	agent: AgentConfig,
+	parentThinking?: ThinkingLevel,
+	profileThinking?: ThinkingLevel,
+): ThinkingLevel | undefined {
+	return profileThinking ?? agent.thinking ?? parentThinking;
 }
 
 export function formatAgentList(agents: AgentConfig[], maxItems: number): { text: string; remaining: number } {

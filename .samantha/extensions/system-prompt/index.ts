@@ -14,6 +14,7 @@ import { getAgentDir, getDocsPath, getExamplesPath, getReadmePath } from "@earen
 /** The sections of the prompt that the file can replace. */
 const SECTION_NAMES = [
 	"system",
+	"orchestrator",
 	"persona",
 	"language_and_artifacts",
 	"response_discipline",

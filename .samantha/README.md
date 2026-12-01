@@ -10,6 +10,7 @@ git.
   settings.json          default tools and session settings
   permissions.json       rules for the permission gate (optional)
   hooks.json             commands that run around the agent's work (optional)
+  profiles.json          model and thinking assignments per role (optional)
   system-prompt.md       the sections of the system prompt
   formatters.json        the formatters to run after a write (optional)
   extensions/            todo, memory, subagent, plan-mode, web-fetch, web-search, skill-tool,
@@ -17,8 +18,11 @@ git.
                          system-prompt, question, nested-instructions, instructions,
                          git-commands, statusline, rewind, worktree, lsp, hooks,
                          notifications, styles, parent-messaging, references,
-                         openai-compatible
-  agents/                explore, plan, general-purpose, verification
+                         openai-compatible, profiles
+  agents/                explore, plan, general-purpose, verification,
+                         gentle-ai-explore, gentle-ai-verify, gentle-ai-worker,
+                         jd-judge-a, jd-judge-b, jd-fix-agent,
+                         review-risk, review-readability, review-reliability, review-resilience
   prompts/               /init, /simplify, /remember, /verify, /review, /plan
   skills/                skillify, security-review, update-config, debug, comment-writer,
                          work-unit-commits, cognitive-doc-design, issue-creation, branch-pr,
@@ -52,7 +56,7 @@ The `{tool_hints}` placeholder is replaced with the hints for the tools that are
 session, and `{readme}`, `{docs}`, and `{examples}` with the paths of the installed
 documentation. When the file is missing, the core prompt is used unchanged.
 
-The blocks that ship with Samantha are `preamble`, `system`, `persona`, `language_and_artifacts`,
+The blocks that ship with Samantha are `preamble`, `system`, `orchestrator`, `persona`, `language_and_artifacts`,
 `response_discipline`, `skill_loading`, `doing_tasks`, `following_conventions`,
 `executing_actions`, `proactiveness`, `using_your_tools`, `tone_and_style`,
 `output_efficiency`, and `docs`. The text merges the Claude Code prompt and
@@ -610,6 +614,43 @@ a file that does not exist, or to a file that is not text stays as it is: an ins
 not pull the secrets of the machine into the prompt. The files the core loads (`AGENTS.md`,
 `CLAUDE.md`) can include other files too.
 
+## Model profiles
+
+`profiles.json` assigns a model and a thinking level to each role, following Gentle Shell's agent
+model profiles. The `orchestrator` role configures the session itself, and every other role
+overrides the agent file of the same name when that subagent is launched:
+
+```json
+{
+  "kind": "gentle-pi.agent_model_profile",
+  "version": 1,
+  "name": "opensource",
+  "config": {
+    "orchestrator": { "model": "provider/orchestrator", "thinking": "high" },
+    "explore": { "model": "provider/explore", "thinking": "medium" },
+    "verification": { "model": "provider/verification", "thinking": "high" }
+  }
+}
+```
+
+- The profile applies when the session starts. `/profiles` opens a menu that sets the model and
+  thinking level of the `orchestrator` and every subagent, choosing the model from the same
+  registry `/model` shows, and writes `profiles.json`. Editing the file directly also works.
+- A single-profile file is selected as it is. A store
+  (`{"kind": "gentle-pi.agent_model_profiles", "version": 1, "active": "name", "profiles": {...}}`)
+  applies the profile that `active` names.
+- A model is written as `provider/model`, or as a model id when exactly one registered model has
+  that id. A `thinking` that the model does not support is clamped by the core.
+- An explicit `--model` on the command line wins over the profile.
+- A subagent process ignores the `orchestrator` entry: the parent already chose its model from the
+  profile's assignment for that agent.
+- A role that names no agent, or a value that is not a usable model or thinking level, is ignored;
+  the file is meant to be portable between agents.
+
+An exported profile from Gentle AI can be dropped in unchanged. The example uses Samantha's agent
+names; a Gentle Shell profile that routes its own agent names still works for `orchestrator` and
+for any role whose name matches.
+
 ## Subagents
 
 A subagent is a separate Samantha process with its own context window. The agent files live in
@@ -635,6 +676,10 @@ Review the change and report what is wrong with it.
 The parent sees the last actions of the subagent while it runs, so a long task shows its progress
 instead of waiting in silence. The command `/subagents` lists the runs of the session, with their
 status, their model and what they cost.
+
+A model profile assigns `gentle-ai-explore` or `gentle-ai-verify`, for example, the same names the
+Gentle AI profile uses; the `subagent` tool resolves `agent` against these files, and the profile's
+per-role assignment applies to the matching name.
 
 ### Delegation discipline
 

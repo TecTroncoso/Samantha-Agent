@@ -35,6 +35,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
+import { loadProfiles, selectProfile } from "../profiles/discovery.ts";
 import { type AgentConfig, type AgentScope, discoverAgents, resolveModel, resolveThinking } from "./agents.ts";
 import { type BackgroundResult, type BackgroundSubagent, createBackgroundSubagents } from "./background.ts";
 import { attachSubagentIpc, type SubagentIpc, steerChild } from "./ipc.ts";
@@ -461,9 +462,10 @@ async function runSingleAgent(
 	}
 
 	const args: string[] = ["--mode", "json", "-p", "--no-session"];
-	const model = resolveModel(agent, dispatchDefaults.model);
+	const assignment = selectProfile(loadProfiles())?.config[agent.name];
+	const model = resolveModel(agent, dispatchDefaults.model, assignment?.model);
 	if (model) args.push("--model", model);
-	const thinking = resolveThinking(agent, dispatchDefaults.thinkingLevel);
+	const thinking = resolveThinking(agent, dispatchDefaults.thinkingLevel, assignment?.thinking);
 	if (thinking) args.push("--thinking", thinking);
 	if (agent.tools && agent.tools.length > 0) args.push("--tools", agent.tools.join(","));
 
@@ -569,7 +571,13 @@ async function runSingleAgent(
 			try {
 				proc = spawn(invocation.command, invocation.args, {
 					cwd: effectiveCwd,
-					env: { ...process.env, [ENV_AGENT_DIR]: getAgentDir(), ...(ipc ? { SAMANTHA_PARENT_IPC: "1" } : {}) },
+					env: {
+						...process.env,
+						[ENV_AGENT_DIR]: getAgentDir(),
+						...(ipc ? { SAMANTHA_PARENT_IPC: "1" } : {}),
+						// The parent chose this run's model; the child profile must not replace it.
+						SAMANTHA_SUBAGENT: "1",
+					},
 					shell: false,
 					stdio: ipc ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"],
 				});
@@ -882,12 +890,14 @@ export default function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", async (event, ctx) => {
 		const discovery = discoverAgents(ctx.cwd, "user");
 		if (discovery.agents.length === 0) return;
+		const profile = selectProfile(loadProfiles());
 		event.systemPromptOptions.sections.subagents = [
 			"Available subagents. Pass the name as the agent parameter:",
 			...discovery.agents.map((agent) => {
 				const tools = agent.tools?.join(", ") ?? "all";
-				const model = agent.model ? `; model: ${agent.model}` : "";
-				return `- ${agent.name}: ${agent.description} (tools: ${tools}${model})`;
+				const model = resolveModel(agent, undefined, profile?.config[agent.name]?.model);
+				const modelText = model && model.toLowerCase() !== "inherit" ? `; model: ${model}` : "";
+				return `- ${agent.name}: ${agent.description} (tools: ${tools}${modelText})`;
 			}),
 			"",
 			delegationCard(),
