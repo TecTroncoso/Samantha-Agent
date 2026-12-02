@@ -43,11 +43,11 @@
 
 Seguir trabajando hasta cumplir objetivo, adaptado de OpenCode `GoalPlugin`, Claude Code `Stop` + tasks, Gentle Shell `orchestrator`/`verification`.
 
-- `/goal <objetivo> | pause | resume | clear`; sin args `status`; objetivo user data `<untrusted_objective>`.
+- `/goal <objetivo> | pause | resume | clear | organic | full-delegation`; sin args `status`; objetivo user data `<untrusted_objective>`.
 - `.samantha/extensions/goal`. `agent_before_settle` Stop-style; `agent_settled`.
 - Reviewer no-tooling `ctx.modelRegistry.complete`, `reasoning:off`, `toolChoice:none`, verdict `done|continue|blocked|paused|wait`, `reason`, `next_step`. No claim del assistant.
 - `kickoff`, `continuation`, `context` reminder. `MAX_OBJECTIVE 4000`, `MAX_ROUNDS 50`, `MAX_STALLS 3`. `sameReason`, `usedTools`, `replaceGoal`. `pause`/`resume`. `wait`.
-- `.samantha/goals/<session>.json`, `boot`, `goals/` ignorado. No `WAIT_LIMIT`, background wake, `ctx.session.compact`, `full-delegation`, RDD/ODD.
+- `.samantha/goals/<session>.json`, `boot`, `goals/` ignorado. `WAIT_LIMIT 30m`, `wait`, `watch`/`touch`, `agent_start`, `message_*`, `agent_settled`, `session_compact`, `session_shutdown`. `isContextOverflow` retry + `compaction`, `firstKeptEntryId`, `compacted`. `orchestratorMode organic|full-delegation` local + `<goal_orchestrator_mode>`, `full-delegation` simplificado, no `profiles.json`, no Claude `Task*`, RDD/ODD.
 
 ## Perfiles de modelo (`profiles.json` + `/profiles`)
 
@@ -92,7 +92,7 @@ Poner el modelo de IA que lista `/model` **y su nivel de thinking para el `orche
 | `/model` | Elegir modelo |
 | `/profiles` | Modelo + thinking de `orchestrator` y cada agente; escribir `profiles.json` |
 | `/thinking` | Fijar nivel de thinking |
-| `/goal` | Seguir trabajando hasta cumplir objetivo `[pause|resume|clear]` |
+| `/goal` | Seguir trabajando hasta cumplir objetivo `[pause|resume|clear|organic|full-delegation]` |
 | `/permissions` | Ver/recargar permisos |
 | `/hooks` | Ver/recargar hooks |
 | `/subagents` | Listar subagentes de la sesión |
@@ -144,7 +144,7 @@ npm run check      # lint/format/tipos (no tests); corregir todo
 
 ## Validación
 
-`npm run check` limpio. `samantha-*.test.ts` **305 passed**; `samantha-goal` **2**; `samantha-openai-compatible` **7**; perfiles **11**; `assistant-message` **15**; sistema/orquestador **28**. No `npm test`. Commiteado/pusheado cuando se pide.
+`npm run check` limpio. `samantha-*.test.ts` **306 passed**; `samantha-goal` **3**; `samantha-openai-compatible` **7**; perfiles **11**; `assistant-message` **15**; sistema/orquestador **28**. No `npm test`. Commiteado/pusheado cuando se pide.
 
 ---
 

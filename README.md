@@ -43,11 +43,11 @@ Shell commands around the agent's work in `.samantha/hooks.json`. Events: `PreTo
 
 Keep working until an objective is met, adapted from OpenCode `GoalPlugin`, Claude Code `Stop` + tasks, and Gentle Shell `orchestrator`/`verification`.
 
-- `/goal <objective> | pause | resume | clear`; no args `status`; objective is user data in `<untrusted_objective>`.
+- `/goal <objective> | pause | resume | clear | organic | full-delegation`; no args `status`; objective is user data in `<untrusted_objective>`.
 - `.samantha/extensions/goal`. `agent_before_settle` Stop-style; `agent_settled`.
 - Non-tooling reviewer `ctx.modelRegistry.complete`, `reasoning:off`, `toolChoice:none`, verdict `done|continue|blocked|paused|wait`, `reason`, `next_step`. Not assistant claim.
 - `kickoff`, `continuation`, `context` reminder. `MAX_OBJECTIVE 4000`, `MAX_ROUNDS 50`, `MAX_STALLS 3`. `sameReason`, `usedTools`, `replaceGoal`. `pause`/`resume`. `wait`.
-- `.samantha/goals/<session>.json`, `boot`, ignored `goals/`. No `WAIT_LIMIT`, background wake, `ctx.session.compact`, `full-delegation`, RDD/ODD.
+- `.samantha/goals/<session>.json`, `boot`, ignored `goals/`. `WAIT_LIMIT 30m`, `wait` timer, `watch`/`touch`, `agent_start`, `message_*`, `agent_settled`, `session_compact`, `session_shutdown`. `isContextOverflow` retry once + `compaction`, `firstKeptEntryId`, `compacted`. `orchestratorMode organic|full-delegation` goal-local + `<goal_orchestrator_mode>`, simplified `full-delegation`, not `profiles.json`, no Claude `Task*`, RDD/ODD.
 
 ## Model profiles (`profiles.json` + `/profiles`)
 
@@ -92,7 +92,7 @@ Set the AI model that `/model` lists **and the thinking level for the `orchestra
 | `/model` | Choose the model |
 | `/profiles` | Set model + thinking for `orchestrator` and each agent; write `profiles.json` |
 | `/thinking` | Set thinking level |
-| `/goal` | Keep working until an objective is met `[pause|resume|clear]` |
+| `/goal` | Keep working until an objective is met `[pause|resume|clear|organic|full-delegation]` |
 | `/permissions` | Show and reload permission rules |
 | `/hooks` | Show and reload hooks |
 | `/subagents` | List subagent runs of the session |
@@ -145,7 +145,7 @@ npm run check                  # lint, format, typecheck (not tests); fix all ou
 
 ## Validation
 
-`npm run check` clean. `samantha-*.test.ts` **305 passed**; `samantha-goal` **2**; `samantha-openai-compatible` **7**; profiles **11**; `assistant-message` **15**; system/orchestrator **28**. No `npm test`. Committed/pushed when requested.
+`npm run check` clean. `samantha-*.test.ts` **306 passed**; `samantha-goal` **3**; `samantha-openai-compatible` **7**; profiles **11**; `assistant-message` **15**; system/orchestrator **28**. No `npm test`. Committed/pushed when requested.
 
 ---
 

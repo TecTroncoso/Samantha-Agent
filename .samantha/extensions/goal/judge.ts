@@ -7,6 +7,7 @@
  */
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { isContextOverflow } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { convertToLlm } from "@earendil-works/pi-coding-agent";
 import type { Goal } from "./state.ts";
@@ -70,20 +71,28 @@ export async function judgeGoal(
 	ctx: ExtensionContext,
 	goal: Goal,
 	messages: AgentMessage[],
-): Promise<GoalVerdict | undefined> {
-	if (!ctx.model) return undefined;
+): Promise<GoalVerdict | "overflow" | undefined> {
+	const model = ctx.model;
+	if (!model) return undefined;
 	const llmMessages = convertToLlm(messages);
-	const result = await ctx.modelRegistry.complete(
-		ctx.model,
-		{
-			systemPrompt: "",
-			messages: [...llmMessages, { role: "user", content: judgePrompt(goal), timestamp: Date.now() }],
-		},
-		{ maxTokens: 600, reasoning: "off", toolChoice: "none" },
-	);
-	const text = result.content
-		.filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
-		.map((part) => part.text)
-		.join("\n");
-	return parseVerdict(text);
+	const call = async (): Promise<GoalVerdict | "overflow" | undefined> => {
+		const result = await ctx.modelRegistry.complete(
+			model,
+			{
+				systemPrompt: "",
+				messages: [...llmMessages, { role: "user", content: judgePrompt(goal), timestamp: Date.now() }],
+			},
+			{ maxTokens: 600, reasoning: "off", toolChoice: "none" },
+		);
+		// A too-large review request is not a verdict; OpenCode compacts and re-judges.
+		if (isContextOverflow(result, model.contextWindow)) return "overflow";
+		const text = result.content
+			.filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
+			.map((part) => part.text)
+			.join("\n");
+		return parseVerdict(text);
+	};
+	const first = await call();
+	if (first !== undefined) return first;
+	return call();
 }

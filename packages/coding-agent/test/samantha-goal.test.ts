@@ -1,9 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import goalExtension from "../../../.samantha/extensions/goal/index.ts";
 import { parseVerdict } from "../../../.samantha/extensions/goal/judge.ts";
-import { type Goal, readGoal, replaceGoal, writeGoal } from "../../../.samantha/extensions/goal/state.ts";
+import { boot, type Goal, readGoal, replaceGoal, writeGoal } from "../../../.samantha/extensions/goal/state.ts";
+import { createHarness } from "./suite/harness.ts";
 
 const agentDir = mkdtempSync(join(tmpdir(), "samantha-goal-agent-"));
 
@@ -38,6 +41,7 @@ describe("goal state", () => {
 			rounds: 0,
 			maxRounds: 50,
 			stalls: 0,
+			orchestratorMode: "organic",
 			boot: "b",
 			updatedAt: 1,
 		};
@@ -52,5 +56,48 @@ describe("goal state", () => {
 
 		writeGoal("s1", undefined);
 		expect(readGoal("s1")).toBeUndefined();
+	});
+});
+
+describe("/goal in a real session", () => {
+	beforeAll(() => {
+		process.env.SAMANTHA_CODING_AGENT_DIR = agentDir;
+	});
+
+	afterAll(() => {
+		delete process.env.SAMANTHA_CODING_AGENT_DIR;
+	});
+
+	it("continues an active goal until maxRounds, then pauses", async () => {
+		const harness = await createHarness({ extensionFactories: [goalExtension] });
+		try {
+			const session = harness.session;
+			const id = session.sessionManager.getSessionId();
+			writeGoal(id, {
+				id: "g1",
+				objective: "Ship",
+				status: "active",
+				rounds: 0,
+				maxRounds: 1,
+				stalls: 0,
+				orchestratorMode: "organic",
+				boot: boot(),
+				updatedAt: 1,
+			});
+			harness.setResponses([
+				fauxAssistantMessage("working"),
+				fauxAssistantMessage('{"verdict":"continue","reason":"not yet","next_step":"do it"}'),
+				// Second settle stops because rounds >= maxRounds before calling the judge again.
+				fauxAssistantMessage("more work"),
+			]);
+			await session.prompt("work");
+
+			const goal = readGoal(id);
+			expect(goal?.rounds).toBe(1);
+			expect(goal?.status).toBe("paused");
+			expect(goal?.reason).toContain("Reached the limit");
+		} finally {
+			harness.cleanup();
+		}
 	});
 });

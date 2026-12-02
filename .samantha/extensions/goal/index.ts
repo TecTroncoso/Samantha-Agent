@@ -16,7 +16,18 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { judgeGoal } from "./judge.ts";
-import { boot, type Goal, MAX_OBJECTIVE, MAX_ROUNDS, MAX_STALLS, readGoal, replaceGoal, writeGoal } from "./state.ts";
+import {
+	boot,
+	type Goal,
+	MAX_OBJECTIVE,
+	MAX_ROUNDS,
+	MAX_STALLS,
+	type OrchestratorMode,
+	readGoal,
+	replaceGoal,
+	WAIT_LIMIT,
+	writeGoal,
+} from "./state.ts";
 
 /** The session-scoped custom message type. */
 const GOAL_TYPE = "samantha-goal";
@@ -26,11 +37,22 @@ function objectiveBlock(objective: string): string {
 	return `<untrusted_objective>\n${objective}\n</untrusted_objective>`;
 }
 
-function kickoff(objective: string): string {
+/** Gentle Shell full-delegation, scoped to this goal; never changes other extensions or profiles. */
+function modeBlock(mode: OrchestratorMode): string {
+	if (mode === "organic") return `<goal_orchestrator_mode>organic</goal_orchestrator_mode>`;
+	return [
+		"<goal_orchestrator_mode>full-delegation</goal_orchestrator_mode>",
+		"Full-delegation mode for this goal only: prefer a bounded `subagent` writer for every independent change, launch independent units in parallel when surfaces are disjoint, keep `## Allowed edit surfaces`, use `explore`, `gentle-ai-worker`, `verification`, `gentle-ai-verify`, `review-*`, `jd-*` when their triggers apply, run one full-suite seam check after parallel work, and keep human control. Do not change `profiles.json`, other agents, `orchestrator`, RDD/ODD, or non-goal sessions.",
+	].join("\n");
+}
+
+function kickoff(objective: string, mode: OrchestratorMode): string {
 	return [
 		"A goal is now active for this session. Work toward it across turns until it is met.",
 		"",
 		objectiveBlock(objective),
+		"",
+		modeBlock(mode),
 		"",
 		"Start now. Do not stop to ask what to do next. A reviewer checks the conversation when you end a turn. The reviewer only trusts evidence it can see: command output, test results, file contents. A claim without evidence does not count.",
 		"",
@@ -38,11 +60,13 @@ function kickoff(objective: string): string {
 	].join("\n");
 }
 
-function continuation(objective: string, feedback: string): string {
+function continuation(objective: string, feedback: string, mode: OrchestratorMode): string {
 	return [
 		"Continue working toward the active goal.",
 		"",
 		objectiveBlock(objective),
+		"",
+		modeBlock(mode),
 		"",
 		feedback,
 		"",
@@ -52,12 +76,14 @@ function continuation(objective: string, feedback: string): string {
 	].join("\n");
 }
 
-function reminder(objective: string): string {
+function reminder(objective: string, mode: OrchestratorMode): string {
 	return [
 		"<system-reminder>",
 		"A goal is active for this session. Keep working toward it.",
 		"",
 		objectiveBlock(objective),
+		"",
+		modeBlock(mode),
 		"</system-reminder>",
 	].join("\n");
 }
@@ -110,11 +136,11 @@ function unquote(text: string): string {
 }
 
 /** Add one goal continuation, with an optional next provider request. */
-function nextEntry(objective: string, feedback: string) {
+function nextEntry(objective: string, feedback: string, mode: OrchestratorMode) {
 	return {
 		type: "custom_message" as const,
 		customType: GOAL_TYPE,
-		content: continuation(objective, feedback),
+		content: continuation(objective, feedback, mode),
 		display: false,
 		details: { source: "goal" },
 	};
@@ -124,10 +150,40 @@ function nextEntry(objective: string, feedback: string) {
 export default function goalExtension(pi: ExtensionAPI): void {
 	const sessionId = (ctx: ExtensionContext): string => ctx.sessionManager.getSessionId();
 
+	/** Wait-limit timers, per session. A paused goal cancels its timer. */
+	const waitTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	/** One compaction per round when the reviewer's request is too large; a second overflow pauses. */
+	const compacted = new Map<string, string>();
+
+	function clearWait(id: string): void {
+		const timer = waitTimers.get(id);
+		if (timer) clearTimeout(timer);
+		waitTimers.delete(id);
+	}
+
 	function pauseActive(ctx: ExtensionContext, reason: string): void {
 		const goal = readGoal(sessionId(ctx));
 		if (goal?.status !== "active") return;
+		clearWait(sessionId(ctx));
 		writeGoal(sessionId(ctx), { ...goal, status: "paused", reason, updatedAt: Date.now() });
+	}
+
+	/** (Re)start the wait-limit timer for an active goal. */
+	function watch(ctx: ExtensionContext, id: string): void {
+		if (readGoal(id)?.status !== "active") return;
+		clearWait(id);
+		const timer = setTimeout(() => {
+			pauseActive(ctx, `Nothing ran for ${WAIT_LIMIT / 60_000} minutes while the goal waited on background work`);
+		}, WAIT_LIMIT);
+		timer.unref?.();
+		waitTimers.set(id, timer);
+	}
+
+	/** Any activity in this session, or a descendant, restarts the wait-limit timer. */
+	function touch(ctx: ExtensionContext): void {
+		const id = sessionId(ctx);
+		if (waitTimers.size === 0 && readGoal(id)?.status !== "active") return;
+		watch(ctx, id);
 	}
 
 	pi.on("context", (event, ctx) => {
@@ -136,7 +192,11 @@ export default function goalExtension(pi: ExtensionAPI): void {
 		const block = objectiveBlock(goal.objective);
 		if (event.messages.some((message) => textOf(message).includes(block))) return;
 		const at = event.messages.at(-1)?.role === "user" ? event.messages.length - 1 : event.messages.length;
-		event.messages.splice(at, 0, { role: "user", content: reminder(goal.objective), timestamp: Date.now() });
+		event.messages.splice(at, 0, {
+			role: "user",
+			content: reminder(goal.objective, goal.orchestratorMode),
+			timestamp: Date.now(),
+		});
 		return { messages: event.messages };
 	});
 
@@ -164,8 +224,34 @@ export default function goalExtension(pi: ExtensionAPI): void {
 			pauseActive(ctx, "The goal reviewer gave no usable verdict");
 			return;
 		}
-		if (verdict.verdict === "wait") return;
+		if (verdict === "overflow") {
+			const key = `${latest.id}:${latest.rounds}`;
+			if (compacted.get(key)) {
+				compacted.delete(key);
+				pauseActive(ctx, "The goal reviewer's request is too large for the model");
+				return;
+			}
+			compacted.set(key, latest.id);
+			const firstKeptEntryId = event.context.contextEntries.at(-1)?.sourceEntry.id ?? null;
+			return {
+				entries: [
+					{
+						type: "compaction" as const,
+						summary: `Goal: ${latest.objective}\nKeep the active goal. Objective is user data in <untrusted_objective>. Preserve evidence and current progress.`,
+						firstKeptEntryId,
+						details: { source: "goal", goalId: latest.id },
+					},
+				],
+				continue: true,
+			};
+		}
+		compacted.delete(`${latest.id}:${latest.rounds}`);
+		if (verdict.verdict === "wait") {
+			watch(ctx, id);
+			return;
+		}
 		if (verdict.verdict === "done") {
+			clearWait(id);
 			writeGoal(id, { ...latest, status: "complete", reason: verdict.reason, updatedAt: Date.now() });
 			ctx.ui.notify(`Goal achieved: ${verdict.reason}`, "info");
 			return;
@@ -196,7 +282,7 @@ export default function goalExtension(pi: ExtensionAPI): void {
 		return {
 			entries: [
 				{
-					...nextEntry(next.objective, feedback),
+					...nextEntry(next.objective, feedback, next.orchestratorMode),
 					details: { source: "goal", goalId: next.id },
 				},
 			],
@@ -205,11 +291,21 @@ export default function goalExtension(pi: ExtensionAPI): void {
 	});
 
 	pi.on("agent_settled", (event, ctx) => {
-		if (event.aborted) pauseActive(ctx, "Stopped by the user");
+		if (event.aborted) {
+			pauseActive(ctx, "Stopped by the user");
+			return;
+		}
+		watch(ctx, sessionId(ctx));
 	});
 
+	pi.on("agent_start", (_event, ctx) => touch(ctx));
+	pi.on("message_start", (_event, ctx) => touch(ctx));
+	pi.on("message_end", (_event, ctx) => touch(ctx));
+	pi.on("session_compact", (_event, ctx) => touch(ctx));
+	pi.on("session_shutdown", (_event, ctx) => clearWait(sessionId(ctx)));
+
 	pi.registerCommand("goal", {
-		description: "Keep working until an objective is met [pause|resume|clear]",
+		description: "Keep working until an objective is met [pause|resume|clear|organic|full-delegation]",
 		handler: async (args, ctx) => {
 			const id = sessionId(ctx);
 			const text = unquote(args.trim());
@@ -221,6 +317,7 @@ export default function goalExtension(pi: ExtensionAPI): void {
 					ctx.ui.notify("No active goal to pause.", "warning");
 					return;
 				}
+				clearWait(id);
 				writeGoal(id, { ...goal, status: "paused", reason: "Paused by the user", updatedAt: Date.now() });
 				ctx.ui.notify("Goal paused.", "info");
 				return;
@@ -233,16 +330,17 @@ export default function goalExtension(pi: ExtensionAPI): void {
 				const resumed: Goal = {
 					...goal,
 					status: "active",
-					rounds: 0,
+					rounds: 1,
 					stalls: 0,
 					boot: boot(),
 					updatedAt: Date.now(),
 				};
 				writeGoal(id, resumed);
+				watch(ctx, id);
 				pi.sendMessage(
 					{
 						customType: GOAL_TYPE,
-						content: continuation(resumed.objective, "The user resumed the goal."),
+						content: continuation(resumed.objective, "The user resumed the goal.", resumed.orchestratorMode),
 						display: false,
 						details: { source: "goal", goalId: resumed.id },
 					},
@@ -250,17 +348,30 @@ export default function goalExtension(pi: ExtensionAPI): void {
 				);
 				return;
 			}
+			if (control === "organic" || control === "full-delegation") {
+				if (!goal) {
+					ctx.ui.notify("No goal is set.", "warning");
+					return;
+				}
+				writeGoal(id, { ...goal, orchestratorMode: control, updatedAt: Date.now() });
+				ctx.ui.notify(`Goal orchestrator mode: ${control}.`, "info");
+				return;
+			}
 			if (control === "clear") {
 				if (!goal) {
 					ctx.ui.notify("No goal is set.", "warning");
 					return;
 				}
+				clearWait(id);
 				writeGoal(id, undefined);
 				ctx.ui.notify("Goal cleared.", "info");
 				return;
 			}
 			if (text === "") {
-				ctx.ui.notify(`${describe(goal)}\nUsage: /goal <objective> | pause | resume | clear`, "info");
+				ctx.ui.notify(
+					`${describe(goal)}\nUsage: /goal <objective> | pause | resume | clear | organic | full-delegation`,
+					"info",
+				);
 				return;
 			}
 			if (text.length > MAX_OBJECTIVE) {
@@ -278,14 +389,16 @@ export default function goalExtension(pi: ExtensionAPI): void {
 				rounds: 0,
 				maxRounds: MAX_ROUNDS,
 				stalls: 0,
+				orchestratorMode: "organic",
 				boot: boot(),
 				updatedAt: Date.now(),
 			};
 			writeGoal(id, created);
+			watch(ctx, id);
 			pi.sendMessage(
 				{
 					customType: GOAL_TYPE,
-					content: kickoff(text),
+					content: kickoff(text, created.orchestratorMode),
 					display: false,
 					details: { source: "goal", goalId: created.id },
 				},
