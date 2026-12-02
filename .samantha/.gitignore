@@ -2,6 +2,7 @@
 # directory (settings, extensions, agents, prompts) is part of the project.
 auth.json
 checkpoints/
+goals/
 models-store.json
 memory/
 sessions/

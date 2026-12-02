@@ -18,7 +18,7 @@ git.
                          system-prompt, question, nested-instructions, instructions,
                          git-commands, statusline, rewind, worktree, lsp, hooks,
                          notifications, styles, parent-messaging, references,
-                         openai-compatible, profiles
+                         openai-compatible, profiles, goal
   agents/                explore, plan, general-purpose, verification,
                          gentle-ai-explore, gentle-ai-verify, gentle-ai-worker,
                          jd-judge-a, jd-judge-b, jd-fix-agent,

@@ -39,6 +39,16 @@ Shell commands around the agent's work in `.samantha/hooks.json`. Events: `PreTo
 - **14 agents**: Samantha's `explore`, `general-purpose`, `plan`, `verification`, plus adapted Gentle Shell agents `gentle-ai-explore`, `gentle-ai-verify`, `gentle-ai-worker`, `jd-judge-a`, `jd-judge-b`, `jd-fix-agent`, `review-risk`, `review-readability`, `review-reliability`, `review-resilience`.
 - **Not copied verbatim**: adapted to Samantha tools/flow; no `RDD`, `ODD`, `mem_*`, `codegraph`, `gentle_review`, `gentle_review_scope`, `subagent_*`, `graph-v1`, `compact-v2`, in-process `review-refuter`/`review-validator`, or `sdd-*` without source `.md`.
 
+## `/goal`
+
+Keep working until an objective is met, adapted from OpenCode `GoalPlugin`, Claude Code `Stop` + tasks, and Gentle Shell `orchestrator`/`verification`.
+
+- `/goal <objective> | pause | resume | clear`; no args `status`; objective is user data in `<untrusted_objective>`.
+- `.samantha/extensions/goal`. `agent_before_settle` Stop-style; `agent_settled`.
+- Non-tooling reviewer `ctx.modelRegistry.complete`, `reasoning:off`, `toolChoice:none`, verdict `done|continue|blocked|paused|wait`, `reason`, `next_step`. Not assistant claim.
+- `kickoff`, `continuation`, `context` reminder. `MAX_OBJECTIVE 4000`, `MAX_ROUNDS 50`, `MAX_STALLS 3`. `sameReason`, `usedTools`, `replaceGoal`. `pause`/`resume`. `wait`.
+- `.samantha/goals/<session>.json`, `boot`, ignored `goals/`. No `WAIT_LIMIT`, background wake, `ctx.session.compact`, `full-delegation`, RDD/ODD.
+
 ## Model profiles (`profiles.json` + `/profiles`)
 
 Set the AI model that `/model` lists **and the thinking level for the `orchestrator` and for every agent**.
@@ -82,6 +92,7 @@ Set the AI model that `/model` lists **and the thinking level for the `orchestra
 | `/model` | Choose the model |
 | `/profiles` | Set model + thinking for `orchestrator` and each agent; write `profiles.json` |
 | `/thinking` | Set thinking level |
+| `/goal` | Keep working until an objective is met `[pause|resume|clear]` |
 | `/permissions` | Show and reload permission rules |
 | `/hooks` | Show and reload hooks |
 | `/subagents` | List subagent runs of the session |
@@ -102,7 +113,7 @@ Tools added by the extension layer include `subagent`, `subagent_output`, `subag
   references.json        external references (optional)
   profiles.json          model + thinking per role (optional)   [NOT profile.js]
   system-prompt.md       sections of the system prompt (+ <orchestrator>)
-  extensions/            the extension layer (+ profiles, openai-compatible)
+  extensions/            the extension layer (+ profiles, openai-compatible, goal)
   agents/                14 subagent definitions
   skills/                16 skills
   prompts/               /init, /simplify, /remember, /verify, /review, /plan
@@ -134,7 +145,7 @@ npm run check                  # lint, format, typecheck (not tests); fix all ou
 
 ## Validation
 
-`npm run check` clean. `samantha-*.test.ts` **303 passed**; `samantha-openai-compatible` **7 passed**; profiles **11**; `assistant-message` **15**; system/orchestrator **28**. No `npm test`. Committed/pushed when requested.
+`npm run check` clean. `samantha-*.test.ts` **305 passed**; `samantha-goal` **2**; `samantha-openai-compatible` **7**; profiles **11**; `assistant-message` **15**; system/orchestrator **28**. No `npm test`. Committed/pushed when requested.
 
 ---
 
