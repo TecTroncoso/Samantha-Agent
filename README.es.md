@@ -73,7 +73,7 @@ Poner el modelo de IA que lista `/model` **y su nivel de thinking para el `orche
 
 - **OpenAI Compatible** en **`/login`** con API key (no `/openai-compatible`): alias, endpoint `http(s)`, API key; `createProvider` + `auth.apiKey.login`; `GET <endpoint>/models`; un modelo; `.samantha/models.json`; `enabledModels`; sobrevive reinicios; `/model`, `/profiles`. API key local, no commiteada. Sin clave nvidia.
 - **Thinking + ventana se toman en OpenAI Compatible** sin tocar otros proveedores. `reasoning` ya no `false` hardcoded: `reasoning`, `supports_reasoning`, `supports_thinking`, `supportsReasoning`; default permisivo; `thinkingLevelMap`; `compat.supportsReasoningEffort`, `thinkingFormat`, `maxTokensField`, `requiresReasoningContentOnAssistantMessages`, `supportsThinkingTokenBudget`, `thinkingTokenBudgetField`; `compat.supportsReasoningEffort:false`. `/thinking`, `/profiles`, subagentes. Razonamiento `reasoning`, `reasoning_content`, `reasoning_text`, `reasoning_details`, … si el endpoint lo devuelve.
-- **Ventana de contexto**: `contextWindow`, `context_window`, `contextLength`, `context_length`, `max_model_len`, `max_context_length`, `max_context_tokens`, `context_window_tokens`, …; `maxTokens`, `maxOutputTokens`, `max_output_tokens`, `max_completion_tokens`, …; `input`/`input_modalities`. Fallback `contextWindow:128000`, `maxTokens:8192`, `input:["text"]`. Corregir en `models.json`. Lo desconocido no se inventa. `packages/ai` intacto. Detalle: [`.samantha/README.md`](.samantha/README.md).
+- **Ventana de contexto**: `contextWindow`, `context_window`, `contextLength`, `context_length`, `max_model_len`, `max_context_length`, `max_context_tokens`, `context_window_tokens`, …; `maxTokens`, `maxOutputTokens`, `max_output_tokens`, `max_completion_tokens`, …; `input`/`input_modalities`. Fallback `contextWindow:128000`, `maxTokens:8192`, `input:["text"]`. Corregir en `models.json`. Lo desconocido no se inventa. Los cambios en `packages/ai` se limitan a puertos Pi 1.6.0, catálogo generado y modelos `gpt-6.2-*`. Detalle: [`.samantha/README.md`](.samantha/README.md).
 
 ## Render del thinking
 
@@ -135,6 +135,22 @@ npm install --ignore-scripts
 `/login`, `/model`, `/profiles`, tarea. `SAMANTHA_CODING_AGENT_DIR`.
 
 **Instalación global Windows**: ejecuta `InstallSamantha.cmd`, `1) Install global`, nueva terminal, `Samantha`. `npm install --ignore-scripts`, `npm run build`, shim `%LOCALAPPDATA%\Samantha\bin\Samantha.cmd`, USER `PATH`. `2) Uninstall / remove`: quita shim + `PATH`, no source, `.samantha`, credenciales, sesiones, perfiles, `SAMANTHA_CODING_AGENT_DIR`. No npm `samantha`.
+
+## Samantha vs bases Pi, y Pi 1.5.2 → 1.6.0
+
+- **No version bump**: Samantha sigue `@earendil-works/pi-coding-agent` `1.5.2`; Pi 1.6.0 se merge/puerto sin renombrar Samantha `1.5.2` como `1.6.0`.
+- **Samantha 1.5.2 vs Pi 1.5.2 limpio**: `pi-1.5.2-base` (`v1.5.2`, `b4afdddf4`, `.pi`, sin Samantha). Samantha `@earendil-works/pi-coding-agent` `1.5.2` + `.samantha`. `piConfig.name Samantha`, `.samantha`, `Samantha`, `SAMANTHA_*`, `Samantha.cmd`, `InstallSamantha.cmd`.
+- **Cambios Samantha**: `packages/*`; `patch`, `path-suggestions`, `tool-output`, `orchestrator`, `profiles`, `goal`, `orchestratorMode`, `openai-compatible`, `verification`, `subagent`, `hooks`, `permissions`, `thinking`, `todo`, `notifications`, `styles`, `references`, `rewind`, `worktree`, `memory`, `lsp`, `format-on-write`, `background-task`, `question`, `provider`, `OpenAI Compatible`. `.samantha` no se copia sobre upstream. Hooks incluyen `SubagentStop`.
+- **Fuente Pi 1.6.0**: `pi-main`, `pi-1.5.2-base`. Pi 1.6.0 no es base limpia sin Samantha; preservar `.samantha`, `/goal`, `/profiles`, `orchestrator`, `SAMANTHA_*`, `Samantha`, `.samantha/profiles.json`, `.samantha/goals`, `profiles.json`, `models.json`.
+- **Mejoras Pi 1.6.0 traídas a Samantha**:
+  - `render()` devuelve `readonly string[]`; `Container` cachea `ChildLines`; copiar antes de modificar líneas renderizadas.
+  - Componentes render actualizados/chequeados (`assistant-message`, `bash-execution`, `model-selector`, `oauth-selector`, `scoped-models-selector`, `scroll-view`, `scroll`, `fullscreen`, `render`) donde existen; extensiones `.samantha` se typecheckean.
+  - `find`/`grep`: patrones relativos al directorio de búsqueda, `./src/*.ts`, `**/src/*.ts`, no escapar sobre `path`; conservar `ToolOutputSpill`, `fullOutputPath`, `truncate`, `output`.
+  - Hooks sesión/agente: `session_start`, `session_shutdown`, `agent_before_settle`, `agent_settled`, `session_compact`, `session_compact_failed`, `session_tree`, `context`, `compaction`, `aborted`, `withSession`, `ctx.sessionManager`. No `session`, `session.deleted`, `SessionIdleBackground`, `ctx.session`, `ctx.event`, `stop_hook_active`, `SubagentStop` en Pi-main.
+  - MCP/tool search: `tool_search`, `mcp_servers`, `subagent_*`. No `mem_*`, `ScheduleCronTool`.
+  - `@earendil-works/pi-coding-agent` `undici` `8.12.4`.
+  - `gpt-6.2-astra` y `gpt-6.2-sol` en `openai-codex`; `OPENAI_STANDARD_COSTS`, `OPENAI_TOOL_SEARCH_MODEL_IDS`; no `nan`. Samantha `Qwen`, `llama.cpp`, `orchestrator`, `thinking`, `/thinking`, `/goal`, `/profiles`.
+- **1.5.2 → 1.6.0**: merge 3-way `pi-1.5.2-base` + Samantha + `pi-main`; no version bump. `.samantha`. `npm run check`, `samantha-*`, smoke. no `git checkout .`, `git clean`, `git reset`, `git stash`, `git add -A`, `--no-verify`, no force. `npm install --ignore-scripts`.
 
 ## Desarrollo
 
