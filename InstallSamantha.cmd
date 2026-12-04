@@ -20,6 +20,10 @@ rem does NOT delete credentials, sessions, profiles, or SAMANTHA_CODING_AGENT_DI
 rem This is a global `Samantha` command shim to a checkout, not `npm install -g samantha`.
 
 set "SCRIPT_DIR=%~dp0"
+rem `%~dp0` ends in `\`. Keep it for calling Samantha.cmd, but use a no-trailing-slash
+rem form for `npm --prefix` so `\"` does not escape the closing quote on Windows.
+set "REPO_DIR=%SCRIPT_DIR%"
+if "%REPO_DIR:~-1%"=="\" set "REPO_DIR=%REPO_DIR:~0,-1%"
 if not defined LOCALAPPDATA set "LOCALAPPDATA=%USERPROFILE%\AppData\Local"
 set "INSTALL_ROOT=%LOCALAPPDATA%\Samantha"
 set "BIN_DIR=%INSTALL_ROOT%\bin"
@@ -50,16 +54,14 @@ goto menu
 :install
 echo.
 echo Installing dependencies without lifecycle scripts...
-call npm install --ignore-scripts --prefix "%SCRIPT_DIR%"
-if errorlevel 1 (
+call npm install --ignore-scripts --prefix "%REPO_DIR%" || (
   echo npm install failed.
   goto failed
 )
 
 echo.
 echo Building Samantha...
-call npm run build --prefix "%SCRIPT_DIR%"
-if errorlevel 1 (
+call npm run build --prefix "%REPO_DIR%" || (
   echo npm run build failed.
   goto failed
 )
