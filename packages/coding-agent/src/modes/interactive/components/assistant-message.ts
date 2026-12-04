@@ -122,8 +122,8 @@ export class AssistantMessageComponent extends Container {
 		}
 	}
 
-	override render(width: number): string[] {
-		const lines = super.render(width);
+	override render(width: number): readonly string[] {
+		const lines = [...super.render(width)];
 		if (this.hasToolCalls || lines.length === 0) {
 			return lines;
 		}

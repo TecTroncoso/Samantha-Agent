@@ -44,8 +44,8 @@ class RadiusLoginMenuComponent extends ExtensionSelectorComponent {
 		this.stopAnimationTimer = startBrandAnimation(tui, () => this.animating);
 	}
 
-	override render(width: number): string[] {
-		const lines = super.render(width);
+	override render(width: number): readonly string[] {
+		const lines = [...super.render(width)];
 		const { label, text } = this.radiusOption;
 		const selectedLine = new Text(theme.fg("accent", "→ ") + theme.fg("accent", label), 1, 0).render(width)[0];
 		const index = selectedLine === undefined ? -1 : lines.indexOf(selectedLine);

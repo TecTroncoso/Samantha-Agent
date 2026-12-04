@@ -70,8 +70,8 @@ export class UserMessageComponent extends Container {
 		);
 	}
 
-	override render(width: number): string[] {
-		const lines = super.render(width);
+	override render(width: number): readonly string[] {
+		const lines = [...super.render(width)];
 		if (lines.length === 0) {
 			return lines;
 		}

@@ -136,6 +136,23 @@ Then `/login`, choose a model with `/model`, set per-agent models with `/profile
 
 **Global Windows install**: run `InstallSamantha.cmd`, choose `1) Install global`, open a new terminal, run `Samantha`. It does `npm install --ignore-scripts`, `npm run build`, creates `%LOCALAPPDATA%\Samantha\bin\Samantha.cmd` shim, adds it to USER `PATH`. Choose `2) Uninstall / remove` later: removes shim + `PATH`, not source, `.samantha`, credentials, sessions, profiles, `SAMANTHA_CODING_AGENT_DIR`. Not npm-published `samantha`.
 
+## Samantha vs Pi bases, and Pi 1.5.2 → 1.6.0
+
+- **No version bump**: Samantha remains `@earendil-works/pi-coding-agent` `1.5.2`; Pi 1.6.0 changes are merged/ported without renaming Samantha `1.5.2` as `1.6.0`.
+- **Samantha 1.5.2 vs clean Pi 1.5.2**: `pi-1.5.2-base` (`v1.5.2`, `b4afdddf4`, `.pi`, no Samantha). Samantha is `@earendil-works/pi-coding-agent` `1.5.2` + `.samantha`, not Pi original. `piConfig.name Samantha`, `.samantha`, `Samantha`, `SAMANTHA_*`, `Samantha.cmd`, `InstallSamantha.cmd`.
+- **Samantha changes**: `packages/*`; `patch`, `path-suggestions`, `tool-output`, `orchestrator`, `profiles`, `goal`, `orchestratorMode`, `openai-compatible`, `verification`, `subagent`, `hooks`, `permissions`, `thinking`, `todo`, `notifications`, `styles`, `references`, `rewind`, `worktree`, `memory`, `lsp`, `format-on-write`, `background-task`, `question`, `provider`, `OpenAI Compatible`. `.samantha` not copied over upstream. Hooks include `SubagentStop`.
+- **Pi 1.6.0 source**: `pi-main`, `pi-1.5.2-base`. Pi 1.6.0 is not a clean no-Samantha base; Samantha `.samantha`, `/goal`, `/profiles`, `orchestrator`, `SAMANTHA_*`, `Samantha`, `.samantha/profiles.json`, `.samantha/goals`, `profiles.json`, `models.json` must be preserved.
+- **Pi 1.6.0 improvements brought into Samantha**:
+  - `render()` returns `readonly string[]`; `Container` caches `ChildLines`; callers must copy before modifying rendered lines.
+  - Related render components updated (`assistant-message`, `bash-execution`, `model-selector`, `oauth-selector`, `scoped-models-selector`, `scroll-view`, `scroll`, `fullscreen`, `render`) where present; `.samantha` extensions are typechecked.
+  - `find`/`grep` keep path patterns relative to the search directory, support `./src/*.ts`, `**/src/*.ts`, do not escape above `path`, and preserve Samantha `ToolOutputSpill`, `fullOutputPath`, `truncate`, `output`.
+  - Session/agent hooks remain compatible: `session_start`, `session_shutdown`, `agent_before_settle`, `agent_settled`, `session_compact`, `session_compact_failed`, `session_tree`, `context`, `compaction`, `aborted`, `withSession`, `ctx.sessionManager`. No `session`, `session.deleted`, `SessionIdleBackground`, `ctx.session`, `ctx.event`, `stop_hook_active`, `SubagentStop` in Pi-main.
+  - MCP/tool search remains: `tool_search`, `mcp_servers`, `subagent_*`. No `mem_*`, `ScheduleCronTool`.
+  - `@earendil-works/pi-coding-agent` `undici` stays `8.12.4`.
+  - `gpt-6.2-astra` and `gpt-6.2-sol` are available on `openai-codex`; Pi 1.6.0 `OPENAI_STANDARD_COSTS`, `OPENAI_TOOL_SEARCH_MODEL_IDS`; no `nan`. Samantha `Qwen`, `llama.cpp`, `orchestrator`, `thinking`, `/thinking`, `/goal`, `/profiles` remain.
+- **To merge 1.5.2 → 1.6.0**: 3-way merge `pi-1.5.2-base` + Samantha + `pi-main`; **not version bump**. Preserve Samantha + `.samantha`. `npm run check`, `samantha-*`, smoke. no `git checkout .`, `git clean`, `git reset`, `git stash`, `git add -A`, `--no-verify`, no force. `npm install --ignore-scripts`.
+- Bases: `pi-1.5.2-base`, `pi-main`, `pi-agent`.
+
 ## Development
 
 ```bash
