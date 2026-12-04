@@ -134,6 +134,8 @@ npm install --ignore-scripts
 
 Then `/login`, choose a model with `/model`, set per-agent models with `/profiles`, and give Samantha a task. On Windows the launcher keeps everything inside `.samantha/`; `SAMANTHA_CODING_AGENT_DIR` relocates it.
 
+**Global Windows install**: run `InstallSamantha.cmd`, choose `1) Install global`, open a new terminal, run `Samantha`. It does `npm install --ignore-scripts`, `npm run build`, creates `%LOCALAPPDATA%\Samantha\bin\Samantha.cmd` shim, adds it to USER `PATH`. Choose `2) Uninstall / remove` later: removes shim + `PATH`, not source, `.samantha`, credentials, sessions, profiles, `SAMANTHA_CODING_AGENT_DIR`. Not npm-published `samantha`.
+
 ## Development
 
 ```bash

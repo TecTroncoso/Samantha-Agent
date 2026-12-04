@@ -134,6 +134,8 @@ npm install --ignore-scripts
 
 `/login`, `/model`, `/profiles`, tarea. `SAMANTHA_CODING_AGENT_DIR`.
 
+**Instalación global Windows**: ejecuta `InstallSamantha.cmd`, `1) Install global`, nueva terminal, `Samantha`. `npm install --ignore-scripts`, `npm run build`, shim `%LOCALAPPDATA%\Samantha\bin\Samantha.cmd`, USER `PATH`. `2) Uninstall / remove`: quita shim + `PATH`, no source, `.samantha`, credenciales, sesiones, perfiles, `SAMANTHA_CODING_AGENT_DIR`. No npm `samantha`.
+
 ## Desarrollo
 
 ```bash
