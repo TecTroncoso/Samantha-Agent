@@ -299,14 +299,47 @@ async function fetchModelList(url: string, apiKey: string): Promise<DiscoveryRes
 	return { models };
 }
 
+/**
+ * Merge the standard list with the CLIProxyAPI Codex (`client_version=cpa`) catalog.
+ *
+ * The standard `/models` answer is the registry truth for context/output limits, while the
+ * Codex catalog only enriches fields the standard list does not report (chiefly thinking
+ * metadata). The Codex catalog also fills template windows for models it does not know, so
+ * a reported standard value must always win over the catalog's, never the other way around.
+ * Models present in only one list are kept with that list's data.
+ */
+function mergeDiscoveredModels(standard: DiscoveredModel[], cliProxy: DiscoveredModel[]): DiscoveredModel[] {
+	const cliProxyById = new Map(cliProxy.map((model) => [model.id, model]));
+	const merged: DiscoveredModel[] = [];
+	for (const standardModel of standard) {
+		const cliProxyModel = cliProxyById.get(standardModel.id);
+		if (!cliProxyModel) {
+			merged.push(standardModel);
+			continue;
+		}
+		cliProxyById.delete(standardModel.id);
+		const model: DiscoveredModel = { ...cliProxyModel };
+		if (standardModel.name !== undefined) model.name = standardModel.name;
+		if (standardModel.reasoning !== undefined) model.reasoning = standardModel.reasoning;
+		if (standardModel.contextWindow !== undefined) model.contextWindow = standardModel.contextWindow;
+		if (standardModel.maxTokens !== undefined) model.maxTokens = standardModel.maxTokens;
+		if (standardModel.input !== undefined) model.input = standardModel.input;
+		if (standardModel.compat !== undefined) model.compat = standardModel.compat;
+		if (standardModel.thinkingLevelMap !== undefined) model.thinkingLevelMap = standardModel.thinkingLevelMap;
+		merged.push(model);
+	}
+	merged.push(...cliProxyById.values());
+	return merged;
+}
+
 /** Fetch the model list of an OpenAI-compatible endpoint, including CLIProxyAPI Codex metadata when available. */
 export async function discoverModels(baseUrl: string, apiKey: string): Promise<DiscoveryResult> {
 	const url = `${baseUrl.replace(/\/+$/, "")}/models`;
 	const standard = await fetchModelList(url, apiKey);
 	if (standard.error) return standard;
 
-	// CLIProxyAPI exposes richer context/thinking metadata with its Codex `client_version` catalog.
+	// CLIProxyAPI exposes richer thinking metadata with its Codex `client_version` catalog.
 	const cliProxy = await fetchModelList(`${url}?client_version=cpa`, apiKey);
 	if (cliProxy.error || cliProxy.models.length === 0) return standard;
-	return cliProxy;
+	return { models: mergeDiscoveredModels(standard.models, cliProxy.models) };
 }

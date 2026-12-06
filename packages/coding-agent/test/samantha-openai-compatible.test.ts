@@ -113,6 +113,43 @@ describe("model discovery", () => {
 		vi.unstubAllGlobals();
 	});
 
+	it("prefers the standard context window over the CLIProxyAPI catalog template window", async () => {
+		const mixedFetch = vi.fn(async (input: RequestInfo | URL) => {
+			const url = String(input);
+			if (url.includes("client_version=cpa")) {
+				return new Response(
+					JSON.stringify({
+						models: [
+							{ slug: "model-1", context_window: 272_000, max_context_window: 272_000 },
+							{ slug: "cpa-only", context_window: 500_000 },
+						],
+					}),
+					{ status: 200 },
+				);
+			}
+			return new Response(
+				JSON.stringify({
+					data: [
+						{ id: "model-1", context_length: 1_048_576, max_completion_tokens: 65_536 },
+						{ id: "standard-only", context_length: 262_144 },
+					],
+				}),
+				{ status: 200 },
+			);
+		});
+		vi.stubGlobal("fetch", mixedFetch);
+
+		const result = await discoverModels("https://api.example.com/v1", "key");
+
+		expect(result.error).toBeUndefined();
+		const model1 = result.models.find((model) => model.id === "model-1");
+		// The standard registry value wins; the catalog's template window must not overwrite it.
+		expect(model1).toMatchObject({ contextWindow: 1_048_576, maxTokens: 65_536 });
+		expect(result.models.find((model) => model.id === "standard-only")).toMatchObject({ contextWindow: 262_144 });
+		expect(result.models.find((model) => model.id === "cpa-only")).toMatchObject({ contextWindow: 500_000 });
+		vi.unstubAllGlobals();
+	});
+
 	it("reads thinking and context-window metadata when the endpoint reports it", async () => {
 		vi.stubGlobal(
 			"fetch",
