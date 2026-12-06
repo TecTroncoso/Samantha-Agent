@@ -60,8 +60,8 @@ export function saveProvider(name: string, entry: ProviderEntry): void {
 	writeModelsFile(file);
 }
 
-/** Append a model to the enabledModels list in settings.json when that list exists. */
-export function enableModelInSettings(providerModel: string): void {
+/** Append models to the enabledModels list in settings.json when that list exists. */
+export function enableModelInSettings(providerModels: string | readonly string[]): void {
 	const path = join(getAgentDir(), "settings.json");
 	if (!existsSync(path)) return;
 	let settings: Record<string, unknown> = {};
@@ -72,7 +72,9 @@ export function enableModelInSettings(providerModel: string): void {
 	}
 	const enabled = settings.enabledModels;
 	if (!Array.isArray(enabled)) return;
-	if (enabled.includes(providerModel)) return;
-	settings.enabledModels = [...enabled, providerModel];
+	const additions = typeof providerModels === "string" ? [providerModels] : providerModels;
+	const missing = additions.filter((providerModel) => !enabled.includes(providerModel));
+	if (missing.length === 0) return;
+	settings.enabledModels = [...enabled, ...missing];
 	writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`, "utf-8");
 }

@@ -538,18 +538,23 @@ text.
 - an **endpoint** (e.g. `https://api.example.com/v1`),
 - an **API key**.
 
-The endpoint's models are discovered with `GET <endpoint>/models`, and one is enabled. The provider
+The endpoint's models are discovered with `GET <endpoint>/models`, and all discovered models are enabled. The provider
 is written to `models.json` in the agent directory, so it survives restarts and shows up in
-`/model`, and the model is added to `enabledModels` in `settings.json`. Run the flow again with a
+`/model`, and every `provider/model` is added to `enabledModels` in `settings.json`. Run the flow again with a
 different alias to add another provider.
 
 Discovery reads only what OpenAI-compatible servers actually return. OpenAI itself guarantees only
 `id`, but when a server reports extra metadata it is carried through: `reasoning`, `contextWindow`
-(`context_window`, `context_length`, `max_model_len`, `max_context_tokens`, …), `maxTokens`
-(`max_output_tokens`, `max_completion_tokens`, …), `input` modalities (`text`, `image`),
-`thinkingLevelMap`, and `compat` (`supportsReasoningEffort`, `thinkingFormat`, `maxTokensField`,
-`requiresReasoningContentOnAssistantMessages`, `supportsThinkingTokenBudget`,
-`thinkingTokenBudgetField`, …). Unknown values are left absent; nothing is invented.
+(`context_window`, `context_length`, `max_model_len`, `max_context_length`, `max_context_window`, `max_context_window_tokens`, `max_context_tokens`, `context_window_tokens`, …), `maxTokens`
+(`max_output_tokens`, `max_completion_tokens`, `max_tokens`, …), `input` modalities (`text`, `image`),
+`thinkingLevelMap`, `compat` (`supportsReasoningEffort`, `thinkingFormat`, `maxTokensField`,
+`requiresReasoningContentOnAssistantMessages`, `supportsThinkingTokenBudget`, `thinkingTokenBudgetField`, …), and `thinking`. Unknown values are left absent; nothing is invented.
+
+For **CLIProxyAPI**, Samantha also queries `GET <endpoint>/models?client_version=cpa`. CLIProxyAPI returns
+its Codex-style `models` list with `context_window`, `max_context_window`, `max_context_length`, `max_tokens`,
+`max-context-length`, `supported_reasoning_levels`, `default_reasoning_level`, and `thinking`, and Samantha
+maps `none` → `off`, `xhigh`, `max`, `ultra` → `max`, etc. into `thinkingLevelMap`, with `compat.supportsReasoningEffort`
+and `thinkingFormat: "openai"`. CLIProxyAPI `max-context-length` sets context; `max_tokens` sets output budget.
 
 - **`reasoning` is no longer hardcoded `false`.** Discovered `reasoning` wins; if the server does
   not say, the model is registered as reasoning-capable so `/thinking`, `/profiles`, and subagents

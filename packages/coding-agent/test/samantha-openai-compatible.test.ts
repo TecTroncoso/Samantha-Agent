@@ -59,6 +59,60 @@ describe("model discovery", () => {
 		vi.unstubAllGlobals();
 	});
 
+	it("reads CLIProxyAPI context and thinking metadata from the OpenAI-compatible Codex catalog", async () => {
+		const cliProxyFetch = vi.fn(async (input: RequestInfo | URL) => {
+			const url = String(input);
+			if (url.includes("client_version=cpa")) {
+				return new Response(
+					JSON.stringify({
+						models: [
+							{
+								slug: "model-1",
+								context_window: 200_000,
+								max_context_window: 200_000,
+								max_tokens: 16_384,
+								supported_reasoning_levels: [
+									{ effort: "none" },
+									{ effort: "minimal" },
+									{ effort: "low" },
+									{ effort: "medium" },
+									{ effort: "high" },
+									{ effort: "xhigh" },
+									{ effort: "max" },
+								],
+								supports_reasoning_effort: true,
+							},
+						],
+					}),
+					{ status: 200 },
+				);
+			}
+			return new Response(JSON.stringify({ data: [{ id: "model-1" }] }), { status: 200 });
+		});
+		vi.stubGlobal("fetch", cliProxyFetch);
+
+		const result = await discoverModels("https://api.example.com/v1", "key");
+
+		expect(result.error).toBeUndefined();
+		expect(result.models[0]).toMatchObject({
+			id: "model-1",
+			contextWindow: 200_000,
+			maxTokens: 16_384,
+			compat: { supportsReasoningEffort: true, thinkingFormat: "openai" },
+			thinkingLevelMap: {
+				off: "none",
+				minimal: "minimal",
+				low: "low",
+				medium: "medium",
+				high: "high",
+				xhigh: "xhigh",
+				max: "max",
+			},
+		});
+		expect(cliProxyFetch.mock.calls.some(([input]) => String(input).includes("client_version=cpa"))).toBe(true);
+		vi.unstubAllGlobals();
+	});
+
 	it("reads thinking and context-window metadata when the endpoint reports it", async () => {
 		vi.stubGlobal(
 			"fetch",
@@ -137,7 +191,7 @@ describe("the /login entry", () => {
 		}
 	});
 
-	it("runs the login flow and writes the provider", async () => {
+	it("runs the login flow and writes all discovered models", async () => {
 		vi.stubGlobal("fetch", fakeFetch([{ id: "model-1" }, { id: "model-2" }]));
 
 		const harness = await createHarness({ extensionFactories: [openaiCompatibleExtension] });
@@ -166,7 +220,7 @@ describe("the /login entry", () => {
 			const file = readModelsFile();
 			expect(file.providers["my-openai"]?.baseUrl).toBe("https://api.example.com/v1");
 			expect(file.providers["my-openai"]?.apiKey).toBe("secret-key");
-			expect(file.providers["my-openai"]?.models?.[0]?.id).toBe("model-1");
+			expect(file.providers["my-openai"]?.models?.map((model) => model.id)).toEqual(["model-1", "model-2"]);
 			// `reasoning` is no longer hardcoded false; `contextWindow`/`maxTokens` are read or defaulted.
 			expect(file.providers["my-openai"]?.models?.[0]).toMatchObject({
 				reasoning: true,

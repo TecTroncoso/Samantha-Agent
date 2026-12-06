@@ -2,8 +2,8 @@
  * The "OpenAI Compatible" entry in `/login`'s "Sign in with an API key" list.
  *
  * Selecting it asks for an alias, an endpoint, and an API key, discovers the endpoint's models,
- * and writes the provider to models.json. After that the provider shows up in `/model`, and the
- * command can be run again with a different alias to add another.
+ * writes all discovered models to models.json, and lets the caller pick which model to use. The provider
+ * shows up in `/model`; the command can be run again with a different alias to add another.
  */
 
 import { createProvider } from "@earendil-works/pi-ai";
@@ -47,8 +47,8 @@ function modelConfig(endpoint: string, model: ModelSpec) {
 }
 
 /** Persist one provider in models.json and register it live. */
-function addProvider(pi: ExtensionAPI, alias: string, endpoint: string, apiKey: string, model: ModelSpec): void {
-	const models = [modelConfig(endpoint, model)];
+function addProvider(pi: ExtensionAPI, alias: string, endpoint: string, apiKey: string, modelSpecs: ModelSpec[]): void {
+	const models = modelSpecs.map((model) => modelConfig(endpoint, model));
 	saveProvider(alias, {
 		baseUrl: endpoint,
 		api: "openai-completions",
@@ -62,7 +62,7 @@ function addProvider(pi: ExtensionAPI, alias: string, endpoint: string, apiKey: 
 		api: "openai-completions",
 		models,
 	});
-	enableModelInSettings(`${alias}/${model.id}`);
+	enableModelInSettings(models.map((model) => `${alias}/${model.id}`));
 }
 
 /** The interactive login flow of the "OpenAI Compatible" entry. */
@@ -85,7 +85,7 @@ async function loginFlow(pi: ExtensionAPI, interaction: ProviderAuthInteraction)
 		const ids = discovery.models.map((model) => model.id);
 		modelId = await interaction.prompt({
 			type: "select",
-			message: `Enable which model of ${alias}?`,
+			message: `Select default model for ${alias}?`,
 			options: ids.map((id) => ({ id, label: id })),
 		});
 	} else {
@@ -94,15 +94,14 @@ async function loginFlow(pi: ExtensionAPI, interaction: ProviderAuthInteraction)
 	}
 	if (!modelId) throw new Error("A model id is required.");
 
-	const discovered = discovery.models.find((model) => model.id === modelId);
-	addProvider(pi, alias, endpoint, apiKey, {
-		...(discovered ?? {}),
-		id: modelId,
-		baseUrl: endpoint,
-	});
+	const modelSpecs: ModelSpec[] =
+		discovery.models.length > 0
+			? discovery.models.map((model) => ({ ...model, baseUrl: endpoint }))
+			: [{ id: modelId, baseUrl: endpoint }];
+	addProvider(pi, alias, endpoint, apiKey, modelSpecs);
 	interaction.notify({
 		type: "info",
-		message: `Provider "${alias}" added with model "${modelId}". Run /model to switch to it.`,
+		message: `Provider "${alias}" added with ${modelSpecs.length} model${modelSpecs.length === 1 ? "" : "s"}; selected "${modelId}". Run /model to switch.`,
 	});
 	return { type: "api_key", key: apiKey };
 }

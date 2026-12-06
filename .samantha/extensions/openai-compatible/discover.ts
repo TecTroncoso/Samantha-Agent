@@ -10,7 +10,7 @@
  * defaults; nothing is invented.
  */
 
-import type { OpenAICompletionsCompat } from "@earendil-works/pi-ai";
+import type { OpenAICompletionsCompat, ThinkingLevelMap } from "@earendil-works/pi-ai";
 
 /** One model the endpoint exposes. */
 export interface DiscoveredModel {
@@ -24,22 +24,13 @@ export interface DiscoveredModel {
 	thinkingLevelMap?: ThinkingLevelMap;
 }
 
-/** The provider value sent for each thinking level, or `null` when unsupported. */
-export type ThinkingLevelMap = {
-	off?: string | null;
-	minimal?: string | null;
-	low?: string | null;
-	medium?: string | null;
-	high?: string | null;
-	xhigh?: string | null;
-	max?: string | null;
-};
-
 /** The result of a discovery attempt. */
 export interface DiscoveryResult {
 	models: DiscoveredModel[];
 	error?: string;
 }
+
+const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -84,29 +75,81 @@ function readInput(record: Record<string, unknown>): ("text" | "image")[] | unde
 	return Array.from(new Set(["text", ...modalities]));
 }
 
-function readThinkingLevelMap(value: unknown): ThinkingLevelMap | undefined {
-	if (!isRecord(value)) return undefined;
-	const keys = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
-	const map: ThinkingLevelMap = {};
-	let any = false;
-	for (const key of keys) {
-		const entry = value[key];
-		if (entry === null) {
-			map[key] = null;
-			any = true;
-		} else if (typeof entry === "string") {
-			map[key] = entry;
-			any = true;
-		}
+function readSupportedReasoningLevels(value: unknown): Set<string> | undefined {
+	const rawLevels =
+		isRecord(value) && Array.isArray(value.supported_reasoning_levels)
+			? value.supported_reasoning_levels
+			: Array.isArray(value)
+				? value
+				: undefined;
+	if (!Array.isArray(rawLevels)) return undefined;
+
+	const levels = new Set<string>();
+	for (const item of rawLevels) {
+		const level =
+			typeof item === "string" ? item : isRecord(item) ? readString(item, ["effort", "level"]) : undefined;
+		if (level !== undefined) levels.add(level.toLowerCase());
 	}
-	return any ? map : undefined;
+	return levels;
+}
+
+function readThinkingSupportLevels(value: unknown): Set<string> | undefined {
+	if (!isRecord(value)) return undefined;
+	const thinking = value.thinking;
+	if (!isRecord(thinking) || !Array.isArray(thinking.levels)) return undefined;
+	return new Set(
+		thinking.levels.filter((item): item is string => typeof item === "string").map((item) => item.toLowerCase()),
+	);
+}
+
+function readThinkingLevelMap(value: unknown): ThinkingLevelMap | undefined {
+	const supported = readSupportedReasoningLevels(value) ?? readThinkingSupportLevels(value);
+	const explicit = isRecord(value) ? value : undefined;
+	const explicitMap = explicit?.thinkingLevelMap ?? explicit?.thinking_level_map;
+	const map: ThinkingLevelMap = {};
+
+	if (isRecord(explicitMap)) {
+		const keys = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+		let any = false;
+		for (const key of keys) {
+			const entry = explicitMap[key];
+			if (entry === null) {
+				map[key] = null;
+				any = true;
+			} else if (typeof entry === "string") {
+				map[key] = entry;
+				any = true;
+			}
+		}
+		if (any) return map;
+	}
+
+	if (!supported) return undefined;
+	const has = (...names: string[]) => names.some((name) => supported.has(name));
+	const disabled = has("none", "off");
+	const mapValue = (name: string, providerName = name) => (has(name) ? providerName : null);
+
+	for (const key of THINKING_LEVELS) map[key] = null;
+	map.off = disabled ? "none" : null;
+	map.minimal = mapValue("minimal");
+	map.low = mapValue("low");
+	map.medium = mapValue("medium");
+	map.high = mapValue("high");
+	map.xhigh = mapValue("xhigh");
+	if (has("max")) map.max = "max";
+	else if (has("ultra")) map.max = "ultra";
+	return map;
 }
 
 function readCompat(record: Record<string, unknown>): OpenAICompletionsCompat | undefined {
 	const raw = isRecord(record.compat) ? record.compat : {};
 	const compat: Record<string, unknown> = {};
 
-	const supportsReasoningEffort = readBoolean(raw, ["supportsReasoningEffort", "supports_reasoning_effort"]);
+	const supportedReasoningLevels = readSupportedReasoningLevels(record);
+	const supportsReasoningEffort =
+		readBoolean(raw, ["supportsReasoningEffort", "supports_reasoning_effort"]) ??
+		readBoolean(record, ["supportsReasoningEffort", "supports_reasoning_effort"]) ??
+		(supportedReasoningLevels ? supportedReasoningLevels.size > 0 : undefined);
 	if (supportsReasoningEffort !== undefined) compat.supportsReasoningEffort = supportsReasoningEffort;
 	// Also honor a top-level hint when there is no nested `compat`.
 	if (compat.supportsReasoningEffort === undefined) {
@@ -118,6 +161,8 @@ function readCompat(record: Record<string, unknown>): OpenAICompletionsCompat | 
 		]);
 		if (topLevel !== undefined) compat.supportsReasoningEffort = topLevel;
 	}
+
+	if (compat.supportsReasoningEffort === true && compat.thinkingFormat === undefined) compat.thinkingFormat = "openai";
 
 	const maxTokensField = readString(raw, ["maxTokensField", "max_tokens_field"]);
 	if (maxTokensField === "max_tokens" || maxTokensField === "max_completion_tokens")
@@ -169,39 +214,15 @@ function readCompat(record: Record<string, unknown>): OpenAICompletionsCompat | 
 	return Object.keys(compat).length > 0 ? (compat as OpenAICompletionsCompat) : undefined;
 }
 
-/** Fetch the model list of an OpenAI-compatible endpoint. */
-export async function discoverModels(baseUrl: string, apiKey: string): Promise<DiscoveryResult> {
-	const url = `${baseUrl.replace(/\/+$/, "")}/models`;
-	let response: Response;
-	try {
-		response = await fetch(url, {
-			headers: { Authorization: `Bearer ${apiKey}` },
-			signal: AbortSignal.timeout(10_000),
-		});
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		return { models: [], error: `could not reach the endpoint: ${message}` };
-	}
-
-	if (!response.ok) {
-		return { models: [], error: `the endpoint answered ${response.status} ${response.statusText}` };
-	}
-
-	let payload: { data?: unknown };
-	try {
-		payload = (await response.json()) as { data?: unknown };
-	} catch {
-		return { models: [], error: "the endpoint did not return a JSON model list" };
-	}
-
-	const data = Array.isArray(payload.data) ? payload.data : [];
+function readDiscoveredModels(data: unknown): DiscoveredModel[] {
+	if (!Array.isArray(data)) return [];
 	const models: DiscoveredModel[] = [];
 	for (const entry of data) {
 		if (!isRecord(entry)) continue;
-		const id = entry.id;
-		if (typeof id !== "string" || id.trim() === "") continue;
+		const id = typeof entry.id === "string" ? entry.id : typeof entry.slug === "string" ? entry.slug : undefined;
+		if (id === undefined || id.trim() === "") continue;
 
-		const name = readString(entry, ["name"]);
+		const name = readString(entry, ["name", "display_name"]);
 		const reasoning =
 			readBoolean(entry, [
 				"reasoning",
@@ -217,6 +238,11 @@ export async function discoverModels(baseUrl: string, apiKey: string): Promise<D
 			"context_length",
 			"max_model_len",
 			"max_context_length",
+			"maxContextLength",
+			"max-context-length",
+			"max_context_window",
+			"maxContextWindow",
+			"max_context_window_tokens",
 			"max_context_tokens",
 			"context_window_tokens",
 		]);
@@ -225,10 +251,11 @@ export async function discoverModels(baseUrl: string, apiKey: string): Promise<D
 			"maxOutputTokens",
 			"max_output_tokens",
 			"max_completion_tokens",
+			"max_tokens",
 		]);
 		const input = readInput(entry);
 		const compat = readCompat(entry);
-		const thinkingLevelMap = readThinkingLevelMap(entry.thinkingLevelMap ?? entry.thinking_level_map);
+		const thinkingLevelMap = readThinkingLevelMap(entry);
 
 		models.push({
 			id,
@@ -241,6 +268,45 @@ export async function discoverModels(baseUrl: string, apiKey: string): Promise<D
 			...(thinkingLevelMap ? { thinkingLevelMap } : {}),
 		});
 	}
+	return models;
+}
+
+async function fetchModelList(url: string, apiKey: string): Promise<DiscoveryResult> {
+	let response: Response;
+	try {
+		response = await fetch(url, {
+			headers: { Authorization: `Bearer ${apiKey}` },
+			signal: AbortSignal.timeout(10_000),
+		});
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return { models: [], error: `could not reach the endpoint: ${message}` };
+	}
+
+	if (!response.ok) {
+		return { models: [], error: `the endpoint answered ${response.status} ${response.statusText}` };
+	}
+
+	let payload: { data?: unknown; models?: unknown };
+	try {
+		payload = (await response.json()) as { data?: unknown; models?: unknown };
+	} catch {
+		return { models: [], error: "the endpoint did not return a JSON model list" };
+	}
+
+	const models = readDiscoveredModels(Array.isArray(payload.data) ? payload.data : payload.models);
 	if (models.length === 0) return { models: [], error: "the endpoint returned no models" };
 	return { models };
+}
+
+/** Fetch the model list of an OpenAI-compatible endpoint, including CLIProxyAPI Codex metadata when available. */
+export async function discoverModels(baseUrl: string, apiKey: string): Promise<DiscoveryResult> {
+	const url = `${baseUrl.replace(/\/+$/, "")}/models`;
+	const standard = await fetchModelList(url, apiKey);
+	if (standard.error) return standard;
+
+	// CLIProxyAPI exposes richer context/thinking metadata with its Codex `client_version` catalog.
+	const cliProxy = await fetchModelList(`${url}?client_version=cpa`, apiKey);
+	if (cliProxy.error || cliProxy.models.length === 0) return standard;
+	return cliProxy;
 }
