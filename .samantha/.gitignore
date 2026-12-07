@@ -3,6 +3,7 @@
 auth.json
 checkpoints/
 goals/
+models.json
 models-store.json
 memory/
 sessions/
