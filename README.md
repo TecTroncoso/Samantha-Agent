@@ -136,6 +136,8 @@ Then `/login`, choose a model with `/model`, set per-agent models with `/profile
 
 **Global Windows install**: run `InstallSamantha.cmd`, choose `1) Install global`, open a new terminal, run `Samantha`. It does `npm install --ignore-scripts`, `npm run build`, creates `%LOCALAPPDATA%\Samantha\bin\Samantha.cmd` shim, adds it to USER `PATH`. Choose `2) Uninstall / remove` later: removes shim + `PATH`, not source, `.samantha`, credentials, sessions, profiles, `SAMANTHA_CODING_AGENT_DIR`. Not npm-published `samantha`.
 
+**Global Linux install**: run `./InstallSamantha.sh`, choose `1) Install global`, open a new terminal, run `Samantha`. It does `npm install --ignore-scripts`, `npm run build`, creates `Samantha.sh`, creates a `Samantha` shim in `${XDG_DATA_HOME:-$HOME/.local/share}/Samantha/bin`, adds it to `PATH` in `~/.profile`. Overrides: `SAMANTHA_INSTALL_ROOT`, `SAMANTHA_GLOBAL_BIN_DIR`, `SAMANTHA_PROFILE`. Choose `2) Uninstall / remove` later: removes shim + `PATH`, not source, `.samantha`, credentials, sessions, profiles, `SAMANTHA_CODING_AGENT_DIR`. Not npm-published `samantha`.
+
 ## Samantha vs Pi bases, and Pi 1.5.2 → 1.6.0
 
 - **No version bump**: Samantha remains `@earendil-works/pi-coding-agent` `1.5.2`; Pi 1.6.0 changes are merged/ported without renaming Samantha `1.5.2` as `1.6.0`.
