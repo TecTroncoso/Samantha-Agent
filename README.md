@@ -18,6 +18,7 @@
 - **`patch`**: multi-file patches with add, update, move, delete.
 - **Format on write** (`.samantha/formatters.json`); **`npm run check`** = lint + format + typecheck (not tests); tests run with `./test.sh`, never `npm test`.
 - **Tool output** spilling, **path suggestions**, **nested instructions**, **instruction files** with `@path` includes (safe: no escaping outside project/agent dir), **LSP**, **web-fetch**, **web-search**, **codemode**, **MCP**, **llama.cpp**.
+- **Chrome DevTools MCP** (`.samantha/extensions/chrome-devtools.ts`): registers `chrome-devtools`, runs `npx -y chrome-devtools-mcp@1.15.0 --no-usage-statistics`. Auto-detects Google Chrome, Chrome for Testing, Chromium, Edge, Brave, Vivaldi, Opera, Arc (Chromium-family) on Windows/macOS/Linux; passes `--executablePath`. Official upstream support is Google Chrome + Chrome for Testing; other Chromium-family browsers may work. **Firefox/Safari unsupported.** Overrides: `SAMANTHA_BROWSER_PATH`, `SAMANTHA_BROWSER_URL`, `SAMANTHA_WS_ENDPOINT`. Without a supported browser or override, only this extension fails with setup guidance.
 - **Git commands**, **worktrees**, **background tasks** (`background_task`, `task_output`, `task_stop`), **rewind/checkpoints**, **memory**, **todo**, **question**, **statusline**, **notifications**, **output styles**, **`skill`**, **plan/plan-execute**, **format**.
 
 ## Permissions and safety

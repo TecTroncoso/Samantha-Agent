@@ -18,6 +18,7 @@
 - **`patch`** multiarchivo (add/update/move/delete).
 - **Format on write** (`.samantha/formatters.json`); **`npm run check`** lint+format+tipos (no tests); tests `./test.sh`, nunca `npm test`.
 - **Tool output** spilling, sugerencias de ruta, **nested instructions**, **@path** seguro, **LSP**, **web-fetch**, **web-search**, **codemode**, **MCP**, **llama.cpp**.
+- **Chrome DevTools MCP** (`.samantha/extensions/chrome-devtools.ts`): registra `chrome-devtools`, ejecuta `npx -y chrome-devtools-mcp@1.15.0 --no-usage-statistics`. Detecta Google Chrome, Chrome for Testing, Chromium, Edge, Brave, Vivaldi, Opera, Arc (familia Chromium) en Windows/macOS/Linux; pasa `--executablePath`. Soporte oficial upstream: Google Chrome + Chrome for Testing; otros navegadores Chromium pueden funcionar. **Firefox/Safari no soportados.** Overrides: `SAMANTHA_BROWSER_PATH`, `SAMANTHA_BROWSER_URL`, `SAMANTHA_WS_ENDPOINT`. Sin navegador compatible ni override, solo falla esta extensión con instrucciones.
 - **Git**, **worktrees**, **background tasks**, **rewind/checkpoints**, **memoria**, **todo**, **question**, **statusline**, **notificaciones**, **estilos de salida**, **`skill`**, **plan/plan-execute**, **format**.
 
 ## Permisos y seguridad
